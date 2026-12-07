@@ -64,7 +64,7 @@ python main.py --no-gui --preset rolig --bits 16 --predictor linear --drop-gap -
 # 7. Kjør enhets-, SciPy-ekvivalens- og TCP round-trip-tester
 python test_prediction_codec.py
 
-# 8. Reproduser hele eksperimentpakken og regenerer alle 5 grafer
+# 8. Reproduser hele eksperimentpakken og regenerer alle 10 grafer
 python run_experiments.py
 python plot_results.py
 ```
@@ -94,7 +94,7 @@ For et videoklipp med $`N`$ bilder ($`t = 0, 1, \dots, N-1`$) og ankeravstand $`
 
 ```math
 \hat{A}_j = A_j \;\;\forall j, \qquad
-\max_{x,y,c} \bigl|F_t(x,y,c) - \hat{F}_t(x,y,c)\bigr| \le \mathrm{tol} \;\;\forall t \in \mathcal{G}
+\max_{x,y,c} |F_t(x,y,c) - \hat{F}_t(x,y,c)| \le \mathrm{tol} \;\;\forall t \in \mathcal{G}
 ```
 
 ```math
@@ -103,6 +103,8 @@ For et videoklipp med $`N`$ bilder ($`t = 0, 1, \dots, N-1`$) og ankeravstand $`
 
 Når $`\mathrm{span}(W, d) \ge N`$, spenner én enkelt anker-batch over hele klippet (f.eks. `64-bit` ved $`d=16`$ på $`N=88`$: $`\mathrm{span} = 7 \times 16 = 112 \ge 88`$).
 
+![Out-of-order DHVP-sendeplan og Reorder-Buffer Pareto](results/charts/08_ooo_schedule_and_reorder_buffer.png)
+
 ---
 
 ## Matematikk for de 9 prediktorene
@@ -110,7 +112,7 @@ Når $`\mathrm{span}(W, d) \ge N`$, spenner én enkelt anker-batch over hele kli
 For et gap-bilde $`t \in (A_i, A_{i+1})`$ setter vi intervallengden $`h_i = A_{i+1} - A_i`$, normalisert posisjon $`u = (t - A_i) / h_i \in (0, 1)`$, og sekanthelning $`\delta_i = (A_{i+1} - A_i)^{-1}(F_{A_{i+1}} - F_{A_i})`$. Alle prediktorer evalueres piksel- og kanalvis i IEEE-754 `float64` og kvantiseres bit-deterministisk (uten banker's rounding):
 
 ```math
-P_t = \operatorname{clip}\!\bigl(\lfloor \tilde{P}_t + 0.5 \rfloor,\, 0,\, 255\bigr) \in \{0, \dots, 255\}
+P_t = \mathrm{clip}(\lfloor \tilde{P}_t + 0.5 \rfloor,\, 0,\, 255) \in \{0, \dots, 255\}
 ```
 
 | Prediktor | Type | Stencil (ankre) | $`r(t)`$ offset | Formel / helningsregel |
@@ -123,7 +125,7 @@ P_t = \operatorname{clip}\!\bigl(\lfloor \tilde{P}_t + 0.5 \rfloor,\, 0,\, 255\b
 | `pchip` | Monoton kubisk (Fritsch–Carlson) | $`\{i-1, i, i+1, i+2\}`$ | $`i+2`$ | Vektet harmonisk snitt når $`\delta_{k-1}\delta_k > 0`$, ellers $`m_k = 0`$ |
 | `akima` | Robust lokal kubisk | $`\{i-2, \dots, i+3\}`$ | $`i+3`$ | $`w_1 = |\delta_{k+1} - \delta_k|,\; w_2 = |\delta_{k-1} - \delta_{k-2}|`$ |
 | `cubic_natural` | Global $`C^2`$ spline | $`\{0, \dots, M-1\}`$ | $`M-1`$ | Tridiagonalt Thomas-system med $`S''(A_0) = S''(A_{M-1}) = 0`$ |
-| `bspline_cubic` | Glattende kubisk B-spline | $`\{i-1, i, i+1, i+2\}`$ | $`i+2`$ | $`\frac{1}{6}\bigl[(1-u)^3 F_{i-1} + (3u^3-6u^2+4)F_i + (-3u^3+3u^2+3u+1)F_{i+1} + u^3 F_{i+2}\bigr]`$ |
+| `bspline_cubic` | Glattende kubisk B-spline | $`\{i-1, i, i+1, i+2\}`$ | $`i+2`$ | $`\frac{1}{6}[(1-u)^3 F_{i-1} + (3u^3-6u^2+4)F_i + (-3u^3+3u^2+3u+1)F_{i+1} + u^3 F_{i+2}]`$ |
 
 De kubiske Hermite-prediktorene (`catmull_rom`, `pchip`, `akima`) deler samme basis på $`u \in [0, 1]`$:
 
@@ -135,7 +137,7 @@ For `pchip` (Fritsch–Carlson, identisk med `scipy.interpolate.PchipInterpolato
 
 ```math
 m_k = \begin{cases}
-\dfrac{w_1 + w_2}{w_1 / \delta_{k-1} + w_2 / \delta_k}, & \delta_{k-1}\delta_k > 0 \\
+\frac{w_1 + w_2}{w_1 / \delta_{k-1} + w_2 / \delta_k}, & \delta_{k-1}\delta_k > 0 \\
 0, & \delta_{k-1}\delta_k \le 0
 \end{cases}
 ```
@@ -147,6 +149,8 @@ Alle 8 lokale prediktorer slices direkte til sitt lokale stencil-vindu (prefix-i
 ## Verifiserte eksperimentresultater
 
 **Korpus:** 6 videoer × `88` bilder (`128×96×3`, `36 864 B/bilde`) = **`528` bilder (`19 464 192 B` = `18,5625 MiB` rådata)**. De 3 ekte naturklippene (`01_nordlys_fjord.dhclip`, `02_fossefall_skog.dhclip`, `03_solnedgang_hav.dhclip`) utgjør **`264` bilder (`9,28125 MiB` rådata)**.
+
+![Visuelt galleri over alle 6 testvideoer](results/charts/06_video_corpus_gallery.png)
 
 ### 1. Maksimal trygg avstand $`d_{\max}`$ og prediksjonskvalitet (del A — 540 kurver)
 
@@ -211,6 +215,10 @@ Byte-vektet kompresjonsrate (`sum(raw) / sum(wire)`) over alle 6 videoer (`18,56
 - `dynamisk` (`d=1: 12,00×`): **`prev_hold = 10,00×`**, `nearest = 10,00×`, `linear = 7,72×` *(dårligst: `cubic_natural = 4,80×`)*
 - `rolig` (`d=1: 19,36×`): **`prev_hold = 14,42×`**, `nearest = 14,42×`, `linear = 11,07×` *(dårligst: `cubic_natural = 7,01×`)*
 - `stress` (`d=1: 2,99×`): **`pchip = 2,65×`**, `akima = 2,63×`, `linear = 2,63×` *(dårligst: `cubic_natural = 2,18×`)*
+
+![Per-video 6x9 varmekart, wire-byte-oppdeling og live TCP FPS](results/charts/09_per_video_heatmap_and_wire_breakdown.png)
+
+*Anker- vs. gap-strøm (`pchip, d=2, 16-bit`, korpus):* Med `huff_qt_dual` krymper hele korpuset fra `18,56 MiB` til **`5,31 MiB`** (`3,39 MiB` ankre + bare **`1,92 MiB`** gap-residualer — **43 % mindre enn anker-strømmen**, med kun `3,5 %` samlet overhead for header, Quadtree-tre og Huffman-tabeller). Alle 9 prediktorer kjører i sanntid over live TCP (`36,8–47,2 FPS`).
 
 ---
 
@@ -281,9 +289,20 @@ Byte-vektet kompresjonsrate (`sum(raw) / sum(wire)`) over alle 6 videoer (`18,56
 
 ---
 
-### 5. Visuell sammenligning og 90-bilders hale-sjekk
+### 5. Visuell sammenligning, `d_max`-nedbrytning og 90-bilders hale-sjekk
+
+**Predikerte bilder og feilkart på `Solnedgang` (`t=22, d=4`):**
 
 ![Visuell sammenligning av prediksjon og feilkart](results/charts/05_visual_predictions_errors.png)
+
+**Kontrast — jevn naturvideo (`Nordlys`) vs. skarpe syntetiske kanter (`Dynamisk`, `t=22, d=4`):**
+På `Nordlys` løfter `cubic_natural` PSNR med **+7,2 dB** over `nearest` (`36,6 dB`, `Zero = 57 %`, `H0 = 2,43 b/B` mot `29,4 dB`, `4,27 b/B`). På `Dynamisk` skaper de samme kubiske splinene tydelige spøkelsesbilder og Gibbs-ringing (`Zero` faller fra `90 %` til `28 %`, `H0` øker fra `0,85` til `4,19 b/B`), mens monoton `pchip` fjerner oversvinget helt (`Zero = 82 %`, `1,54 b/B`).
+
+![Splines på Nordlys vs ringing på Dynamisk](results/charts/07_visual_nordlys_vs_dynamisk_splines.png)
+
+**Visuell `d_max`-nedbrytning (`d = 1..24`) og ekte 1D piksel-splines:**
+
+![Visuell d_max-nedbrytning og ekte 1D piksel-splines](results/charts/10_distance_breakdown_and_1d_splines.png)
 
 Ekstra sjekk på ikke-delelig klipplengde **`90` bilder** (`natur_solnedgang`, `d=4`, `24` ankre + `66` gap, `pchip`, `huff_qt_dual`, tapsfri):
 
@@ -321,15 +340,20 @@ Ekstra sjekk på ikke-delelig klipplengde **`90` bilder** (`natur_solnedgang`, `
 - [`network/stream_nodes.py`](network/stream_nodes.py) — Live TCP-server/klient, `plan_out_of_order_schedule`, separate anker-/gap-kodebøker, klient-side reorder-buffer
 - [`test_prediction_codec.py`](test_prediction_codec.py) — Enhets-, SciPy-ekvivalens-, prefix-invarians- og TCP-tester
 - [`run_experiments.py`](run_experiments.py) — Komplett benchmark-motor (del A–F) med checkpointing
-- [`plot_results.py`](plot_results.py) — Genererer alle 5 norske grafer i `results/charts/`
+- [`plot_results.py`](plot_results.py) — Genererer alle 10 norske grafer i `results/charts/` (`--extra-only` for kun `06`–`10`)
 - **Rådata og CSV-tabeller:**
   - [`results/experiment_results.json`](results/experiment_results.json) (4,42 MB — alle deltabeller + metadata)
   - [`results/summary_factorial.csv`](results/summary_factorial.csv) (del B: 2×2 × 9 prediktorer)
   - [`results/summary_batch_stride.csv`](results/summary_batch_stride.csv) (del C: 8/16/32/64b × avstand $`d`$)
   - [`results/summary_drop_gap.csv`](results/summary_drop_gap.csv) (del D: lossy drop-gap)
-- **Grafer:**
+- **Grafer (10 stk., alle innebygd ovenfor):**
   - [`results/charts/01_predictor_distance_dmax.png`](results/charts/01_predictor_distance_dmax.png)
   - [`results/charts/02_factorial_2x2_predictors.png`](results/charts/02_factorial_2x2_predictors.png)
   - [`results/charts/03_ooo_batch_vs_distance.png`](results/charts/03_ooo_batch_vs_distance.png)
   - [`results/charts/04_drop_gap_rd_and_tol2.png`](results/charts/04_drop_gap_rd_and_tol2.png)
   - [`results/charts/05_visual_predictions_errors.png`](results/charts/05_visual_predictions_errors.png)
+  - [`results/charts/06_video_corpus_gallery.png`](results/charts/06_video_corpus_gallery.png)
+  - [`results/charts/07_visual_nordlys_vs_dynamisk_splines.png`](results/charts/07_visual_nordlys_vs_dynamisk_splines.png)
+  - [`results/charts/08_ooo_schedule_and_reorder_buffer.png`](results/charts/08_ooo_schedule_and_reorder_buffer.png)
+  - [`results/charts/09_per_video_heatmap_and_wire_breakdown.png`](results/charts/09_per_video_heatmap_and_wire_breakdown.png)
+  - [`results/charts/10_distance_breakdown_and_1d_splines.png`](results/charts/10_distance_breakdown_and_1d_splines.png)

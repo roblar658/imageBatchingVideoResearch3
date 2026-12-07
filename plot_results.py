@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """
-Genererer 5 mørke norske analysediagrammer (195 DPI) i results/charts/ fra
-results/experiment_results.json:
+Genererer 10 mørke norske analysediagrammer (195 DPI) i results/charts/ fra
+results/experiment_results.json og de 6 testvideoene:
 
-  01_predictor_distance_dmax.png     — PSNR & H0-entropi vs. avstand d (2..24) + d_max-grenser
-  02_factorial_2x2_predictors.png    — 2×2 kodek-matrise (med/uten Huff × QT) × alle 9 prediktorer
-  03_ooo_batch_vs_distance.png       — Out-of-order 8/16/32/64-bit vs. avstand d (tapsfri + buffer)
-  04_drop_gap_rd_and_tol2.png        — Rate-Distortion (lossy drop-gap) + nær-tapsfri tol=±2
-  05_visual_predictions_errors.png   — Ekte rendrede prediksjoner & feilkart (linear/splines/nearest)
+  01_predictor_distance_dmax.png             — PSNR & H0-entropi vs. avstand d (2..24) + d_max-grenser
+  02_factorial_2x2_predictors.png            — 2×2 kodek-matrise (med/uten Huff × QT) × alle 9 prediktorer
+  03_ooo_batch_vs_distance.png               — Out-of-order 8/16/32/64-bit vs. avstand d (tapsfri + buffer)
+  04_drop_gap_rd_and_tol2.png                — Rate-Distortion (lossy drop-gap) + nær-tapsfri tol=±2
+  05_visual_predictions_errors.png           — Ekte rendrede prediksjoner & feilkart (Solnedgang t=22)
+  06_video_corpus_gallery.png                — Alle 6 testvideoer: original, feilkart og Quadtree-overlegg
+  07_visual_nordlys_vs_dynamisk_splines.png  — Splines på natur (Nordlys) vs. ringing på syntetisk (Dynamisk)
+  08_ooo_schedule_and_reorder_buffer.png     — Out-of-order sendeplan (DHVP) + Pareto PSNR vs. bufferlatens
+  09_per_video_heatmap_and_wire_breakdown.png — 6×9 vinnerkart vs. d=1, anker/gap wire-bytes & live TCP FPS
+  10_distance_breakdown_and_1d_splines.png   — Visuell d_max-nedbrytning (d=1..24) + ekte 1D piksel-splines
 """
 
 from __future__ import annotations
@@ -35,6 +40,14 @@ from codec.predictors import (
     predict_gap_frames,
     render_error_heatmap_ppm,
 )
+from codec.quadtree import (
+    QT_MODE_DUAL,
+    build_quadtree,
+    compute_batch_max_mag,
+    leaves_to_grid,
+    render_frame_with_qt_overlay_ppm,
+)
+from network.stream_nodes import plan_out_of_order_schedule
 from video.generator import create_preset_source
 
 JSON_PATH = os.path.join(ROOT, "results", "experiment_results.json")
@@ -511,15 +524,549 @@ def plot_05_visual_predictions() -> None:
     plt.close(fig)
 
 
+# ───────────────────────────────────────────────────────────────────────────
+# Figur 06: Visuelt galleri av alle 6 testvideoer (Original + Feil + Quadtree)
+# ───────────────────────────────────────────────────────────────────────────
+
+def plot_06_corpus_gallery(data: dict) -> None:
+    w, h, ch = 128, 96, 3
+    d = 4
+    n_frames = 88
+    preset_t = {
+        "natur_nordlys": 22,
+        "natur_fossefall": 22,
+        "natur_solnedgang": 22,
+        "dynamisk": 70,
+        "rolig": 22,
+        "stress": 22,
+    }
+
+    nice_names = {
+        "natur_nordlys": "Nordlys fjord (natur)",
+        "natur_fossefall": "Fossefall skog (natur)",
+        "natur_solnedgang": "Solnedgang hav (natur)",
+        "dynamisk": "Dynamisk (syntetisk)",
+        "rolig": "Rolig (syntetisk)",
+        "stress": "Stress (syntetisk)",
+    }
+
+    fig = plt.figure(figsize=(16.2, 9.2))
+    outer = gridspec.GridSpec(3, 2, wspace=0.11, hspace=0.38,
+                              left=0.02, right=0.98, top=0.835, bottom=0.03)
+
+    for idx, preset in enumerate(PRESET_ORDER):
+        t_show = preset_t[preset]
+        r_idx, c_idx = divmod(idx, 2)
+        src = create_preset_source(preset, w, h, ch)
+        src.reset()
+        frames = [src.next_frame()[0] for _ in range(n_frames)]
+        anchors, _ = build_anchor_schedule(n_frames, d, pin_last=True)
+        anc_frames = [frames[a] for a in anchors]
+        orig_u8 = np.frombuffer(frames[t_show], dtype=np.uint8).reshape(h, w, ch)
+        pred_u8 = predict_gap_frames(anchors, anc_frames, [t_show], "pchip", (h, w, ch))[t_show]
+        st = compute_residual_stats(orig_u8, pred_u8)
+
+        # Mod-256 residual for Quadtree (tol=2 dual)
+        res_u8 = ((orig_u8.astype(np.int16) - pred_u8.astype(np.int16)) & 0xFF).astype(np.uint8)
+        max_mag = compute_batch_max_mag([res_u8.tobytes()], w, h, ch)
+        leaves, _, _, _, qstats = build_quadtree(max_mag, QT_MODE_DUAL, min_block=4, tol=2, calm_thresh=2)
+        grid = leaves_to_grid(leaves, w, h)
+        qt_rgb = _ppm_to_rgb(render_frame_with_qt_overlay_ppm(
+            frames[t_show], w, h, ch, grid, prev_grid=None, zoom=2, show_grid=True, tint_changes=False
+        ))
+        hm_rgb = _ppm_to_rgb(render_error_heatmap_ppm(frames[t_show], pred_u8.tobytes(), w, h, ch, zoom=2, gain=5.0))
+
+        # Hent verifiserte korpus-tall fra JSON
+        d1_h0 = data["d1_seq_delta_h0"][preset]
+        dm_pchip = [x for x in data["dmax_summary"] if x["preset"] == preset and x["predictor"] == "pchip"][0]
+        pb = [x for x in data["part_b_factorial"] if x["preset"] == preset and x["codec_combo"] == "huff_qt_dual"]
+        best_pb = max(pb, key=lambda x: x["ratio_wire"])
+        r1 = [x for x in data["part_c_batch_stride"]
+              if x["preset"] == preset and x["stride"] == 1 and x["bit_width"] == 16 and x["codec_combo"] == "huff_qt_dual"][0]["ratio_wire"]
+
+        inner = gridspec.GridSpecFromSubplotSpec(1, 3, subplot_spec=outer[r_idx, c_idx], wspace=0.05)
+        panels = [
+            (orig_u8, f"Original (t={t_show})", FG_TEXT),
+            (hm_rgb, f"|F − P| ×5  ({st['psnr_db']:.1f} dB)", C_CYAN),
+            (qt_rgb, f"QT tol=±2 (SKIP {qstats.skip_pct:.0f}%)", C_16),
+        ]
+        for pi, (img, sub, col) in enumerate(panels):
+            ax = fig.add_subplot(inner[0, pi])
+            ax.imshow(img, interpolation="nearest")
+            ax.set_title(sub, fontsize=7.6, color=col, pad=3)
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_color(BORDER)
+                sp.set_linewidth(1.0)
+            if pi == 1:
+                hdr_col = C_16 if best_pb["ratio_wire"] > r1 else C_AMBER
+                ax.text(
+                    0.5, 1.16,
+                    f"{nice_names[preset]}  |  H₀(d=1)={d1_h0:.2f} b/B  •  d_max(30dB)={dm_pchip['d_max_psnr30']}  •  Best d=2: {PREDICTOR_INFO[best_pb['predictor']].short_label} {best_pb['ratio_wire']:.2f}× (d=1: {r1:.2f}×)",
+                    transform=ax.transAxes, ha="center", va="bottom",
+                    fontsize=7.6, fontweight="bold", color=hdr_col,
+                )
+
+    fig.suptitle(
+        "Visuelt galleri over alle 6 testvideoer — Original, PCHIP-feilkart (d=4) og Temporal Quadtree-inndeling (tol=±2)",
+        fontsize=12.4, fontweight="bold", y=0.965, color=FG_TEXT,
+    )
+    fig.text(
+        0.5, 0.922,
+        "128×96 RGB (36 864 B/bilde, 88 bilder/video = 18,56 MiB rått korpus)  •  Grønn tittel = d=2 slår sekvensiell d=1 tapsfritt (16-bit Huff+QT-Dual)",
+        ha="center", fontsize=8.5, color=FG_MUTED,
+    )
+    fig.savefig(os.path.join(CHART_DIR, "06_video_corpus_gallery.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Figur 07: Splines på jevn natur (Nordlys) vs. ringing på syntetisk (Dynamisk)
+# ───────────────────────────────────────────────────────────────────────────
+
+def plot_07_nordlys_vs_dynamisk_splines() -> None:
+    w, h, ch = 128, 96, 3
+    d = 4
+    t_show = 22
+    preds_show = ["nearest", "linear", "catmull_rom", "pchip", "cubic_natural"]
+
+    fig = plt.figure(figsize=(16.0, 9.6))
+    outer = gridspec.GridSpec(2, 1, hspace=0.28, left=0.02, right=0.985, top=0.88, bottom=0.03)
+
+    scenes = [
+        ("natur_nordlys", "A. Naturvideo — Nordlys fjord (jevn bølgende bevegelse → kubiske splines gir opptil +7,2 dB over Nearest!)", C_16),
+        ("dynamisk", "B. Syntetisk — Dynamisk (skarpe kanter & brå bevegelse → splines gir spøkelsesbilder og ringing!)", C_64),
+    ]
+
+    for si, (preset, heading, hcol) in enumerate(scenes):
+        src = create_preset_source(preset, w, h, ch)
+        src.reset()
+        frames = [src.next_frame()[0] for _ in range(44)]
+        anchors, _ = build_anchor_schedule(len(frames), d, pin_last=True)
+        anc_frames = [frames[a] for a in anchors]
+        orig_u8 = np.frombuffer(frames[t_show], dtype=np.uint8).reshape(h, w, ch)
+
+        gs = gridspec.GridSpecFromSubplotSpec(2, 6, subplot_spec=outer[si, 0], wspace=0.06, hspace=0.22)
+
+        ax0 = fig.add_subplot(gs[0, 0])
+        ax0.imshow(orig_u8, interpolation="nearest")
+        ax0.set_title(f"Original (t={t_show})", fontsize=8.0, fontweight="bold")
+        ax0.set_xticks([]); ax0.set_yticks([])
+
+        ax0b = fig.add_subplot(gs[1, 0])
+        hm0 = _ppm_to_rgb(render_error_heatmap_ppm(frames[t_show], frames[20], w, h, ch, zoom=2, gain=5.0))
+        st0 = compute_residual_stats(orig_u8, np.frombuffer(frames[20], dtype=np.uint8).reshape(h, w, ch))
+        ax0b.imshow(hm0, interpolation="nearest")
+        ax0b.set_title(f"|F_22 − F_20| (hold)\nPSNR={st0['psnr_db']:.1f} dB | H₀={st0['entropy_h0_bpb']:.2f}", fontsize=7.0, color=FG_MUTED)
+        ax0b.set_xticks([]); ax0b.set_yticks([])
+
+        for ci, pr in enumerate(preds_show, start=1):
+            pm = predict_gap_frames(anchors, anc_frames, [t_show], pr, (h, w, ch))[t_show]
+            st = compute_residual_stats(orig_u8, pm)
+            ax_t = fig.add_subplot(gs[0, ci])
+            ax_t.imshow(pm, interpolation="nearest")
+            ax_t.set_title(f"{PREDICTOR_INFO[pr].short_label} (d={d})", fontsize=8.0, fontweight="bold", color=PRED_COLORS[pr])
+            ax_t.set_xticks([]); ax_t.set_yticks([])
+
+            ax_b = fig.add_subplot(gs[1, ci])
+            hm = _ppm_to_rgb(render_error_heatmap_ppm(frames[t_show], pm.tobytes(), w, h, ch, zoom=2, gain=5.0))
+            ax_b.imshow(hm, interpolation="nearest")
+            ax_b.set_title(f"PSNR={st['psnr_db']:.1f} dB | Zero={st['zero_pct']:.0f}%\nMAE={st['mae']:.2f} | H₀={st['entropy_h0_bpb']:.2f} b/B", fontsize=6.9, color=FG_TEXT)
+            ax_b.set_xticks([]); ax_b.set_yticks([])
+
+            if ci == 3:
+                ax_t.text(-0.04, 1.18, heading, transform=ax_t.transAxes,
+                          ha="center", va="bottom", fontsize=9.6, fontweight="bold", color=hcol)
+
+    for ax in fig.axes:
+        for sp in ax.spines.values():
+            sp.set_color(BORDER)
+            sp.set_linewidth(1.0)
+
+    fig.suptitle(
+        "Kontrast: Hvorfor kubiske splines vinner på naturvideo, men straffes på skarpe syntetiske klipp (t=22, ankre 20 & 24, d=4)",
+        fontsize=12.0, fontweight="bold", y=0.96, color=FG_TEXT,
+    )
+    fig.savefig(os.path.join(CHART_DIR, "07_visual_nordlys_vs_dynamisk_splines.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Figur 08: Out-of-Order sendeplan (DHVP) + Pareto PSNR vs. Buffer-latens
+# ───────────────────────────────────────────────────────────────────────────
+
+def plot_08_ooo_schedule_and_pareto(data: dict) -> None:
+    fig = plt.figure(figsize=(16.0, 6.2))
+    gs = gridspec.GridSpec(1, 2, width_ratios=[1.12, 1.0], wspace=0.22,
+                           left=0.055, right=0.975, top=0.84, bottom=0.12)
+
+    # Panel A: Ekte out-of-order pakkerekkefølge (N=24, d=4, 16-bit k=2)
+    ax1 = fig.add_subplot(gs[0, 0])
+    style_ax(ax1, grid_axis="both")
+    sub_preds = [
+        ("linear", "Lineær (stencil {i, i+1})", C_16, 0.22),
+        ("catmull_rom", "Catmull-Rom / PCHIP (stencil {i−1..i+2})", C_32, 0.0),
+        ("cubic_natural", "Cubic Natural (global: venter på F_23!)", C_PINK, -0.22),
+    ]
+    n_demo = 24
+    for pr, lbl, col, yoff in sub_preds:
+        _, _, pkts = plan_out_of_order_schedule(n_demo, bit_width=16, stride=4, predictor=pr)
+        tx_a, f_a, tx_g, f_g = [], [], [], []
+        for tx_idx, (ptype, fids) in enumerate(pkts):
+            for fid in fids:
+                if ptype == 0:
+                    tx_a.append(tx_idx); f_a.append(fid + yoff)
+                else:
+                    tx_g.append(tx_idx); f_g.append(fid + yoff)
+        ax1.plot(tx_g, f_g, "-", color=col, lw=1.1, alpha=0.55)
+        ax1.scatter(tx_g, f_g, color=col, s=26, marker="o", alpha=0.92, label=f"Gap — {lbl}", zorder=4)
+        ax1.scatter(tx_a, f_a, color=col, s=62, marker="s", edgecolor="#ffffff", lw=0.7, zorder=5)
+
+    # Referanse diagonal (in-order 16-bit)
+    in_tx = [i // 2 for i in range(n_demo)]
+    ax1.plot(in_tx, list(range(n_demo)), "--", color=C_SLATE, lw=1.2, alpha=0.75, label="Sekvensiell in-order (d=1)")
+    ax1.scatter([], [], color=BG_PANEL, edgecolor="#ffffff", marker="s", s=58, label="Firkant = Anker-batch (PASS_ANCHOR)")
+
+    ax1.set_xlabel("TCP-pakkeindeks (senderekkefølge på linja)", fontsize=8.8)
+    ax1.set_ylabel("Visningsindeks t i ferdig video (0..23)", fontsize=8.8)
+    ax1.set_title("A. Ekte out-of-order DHVP-sendeplan\n(N=24 bilder, 16-bit k=2, ankeravstand d=4)", fontsize=9.8, fontweight="bold")
+    ax1.set_xlim(-0.6, 12.6)
+    ax1.set_ylim(-1.2, 24.4)
+    ax1.legend(fontsize=7.1, loc="lower right", facecolor=BG_PANEL, edgecolor=BORDER, framealpha=0.92)
+
+    # Panel B: Drop-gap Pareto — PSNR vs. Reorder-Buffer-latens (3 naturklipp, 16b)
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_ax(ax2, grid_axis="both")
+
+    strides_show = [(2, "o", "d=2 (3,93×)", C_16), (4, "D", "d=4 (6,19×)", C_32), (8, "^", "d=8 (10,50×)", C_64)]
+    for s, mk, slbl, scol in strides_show:
+        pts_x, pts_y = [], []
+        for pr in PREDICTOR_ORDER:
+            rs = [r for r in data["part_d_drop_gap"]
+                  if r["stride"] == s and r["bit_width"] == 16 and r["codec_combo"] == "huff_qt_dual"
+                  and r["predictor"] == pr and r["preset"].startswith("natur_")]
+            # Dedupliser per preset
+            by_p = {r["preset"]: r for r in rs}
+            vals = list(by_p.values())
+            psnr = float(np.mean([v["recon_psnr_db"] for v in vals]))
+            buf = max(v["peak_reorder_frames"] for v in vals)
+            lat = buf / 15.0
+            pts_x.append(lat); pts_y.append(psnr)
+            ax2.scatter(lat, psnr, color=PRED_COLORS[pr], marker=mk, s=72, edgecolor="#0b1120", lw=0.7, zorder=5)
+            # Annoter nøkkelpunkter uten kollisjon
+            if s == 4 and pr in ("prev_hold", "linear_extrap", "nearest", "linear", "catmull_rom", "akima", "cubic_natural"):
+                offs = {
+                    "cubic_natural": (-12, -13, "right"),
+                    "catmull_rom": (0, 10, "center"),
+                    "akima": (8, -2, "left"),
+                    "linear": (-8, -2, "right"),
+                    "nearest": (8, -2, "left"),
+                    "prev_hold": (8, -2, "left"),
+                    "linear_extrap": (8, -2, "left"),
+                }
+                dx, dy, ha = offs[pr]
+                ax2.annotate(
+                    f"{PREDICTOR_INFO[pr].short_label} ({buf}f)",
+                    (lat, psnr), xytext=(dx, dy), textcoords="offset points",
+                    fontsize=6.9, color=PRED_COLORS[pr], ha=ha, fontweight="bold",
+                )
+            elif s == 2 and pr in ("pchip", "cubic_natural"):
+                ax2.annotate(
+                    f"{PREDICTOR_INFO[pr].short_label} ({buf}f)",
+                    (lat, psnr), xytext=(6 if pr == "pchip" else -8, 5 if pr == "pchip" else -11),
+                    textcoords="offset points", fontsize=6.7, color=PRED_COLORS[pr],
+                    ha="left" if pr == "pchip" else "right",
+                )
+            elif s == 8 and pr in ("linear", "cubic_natural"):
+                ax2.annotate(
+                    f"{PREDICTOR_INFO[pr].short_label} ({buf}f)",
+                    (lat, psnr), xytext=(6 if pr == "linear" else -8, 5),
+                    textcoords="offset points", fontsize=6.7, color=PRED_COLORS[pr],
+                    ha="left" if pr == "linear" else "right",
+                )
+        ax2.scatter([], [], color=FG_TEXT, marker=mk, s=55, label=slbl)
+
+    # Pil som fremhever 9,7x buffer-besparelse ved d=4
+    ax2.annotate(
+        "9,7× mindre buffer\n(9f vs. 87f, −0,25 dB)",
+        xy=(9 / 15.0 + 0.02, 32.21), xytext=(2.15, 34.4),
+        arrowprops=dict(arrowstyle="->", color=C_32, lw=1.3),
+        fontsize=7.6, color=C_32, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.3", facecolor=BG_PANEL, edgecolor=C_32, alpha=0.9),
+    )
+
+    ax2.axhline(30.0, color=C_YEL, ls=":", lw=1.0, alpha=0.75, label="30 dB kvalitetsgrense")
+    ax2.set_xscale("log")
+    ax2.set_xticks([0.2, 0.33, 0.6, 1.0, 2.0, 4.0, 6.0])
+    ax2.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax2.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax2.set_xticklabels(["0,20s\n(3f)", "0,33s\n(5f)", "0,60s\n(9f)", "1,0s\n(15f)", "2,0s\n(30f)", "4,0s\n(60f)", "6,0s\n(90f)"], fontsize=7.5)
+    ax2.set_xlabel("Topp reorder-buffer-latens ved 15 FPS (log-skala)", fontsize=8.8)
+    ax2.set_ylabel("Snitt slutt-PSNR på 3 naturvideoer [dB]", fontsize=8.8)
+    ax2.set_title("B. Lossy Drop-Gap Pareto: Kvalitet vs. Reorder-buffer\n(alle 9 prediktorer, 16-bit Huff+QT-Dual)", fontsize=9.8, fontweight="bold")
+    ax2.set_ylim(20.0, 39.6)
+    ax2.legend(fontsize=7.4, loc="lower left", facecolor=BG_PANEL, edgecolor=BORDER, framealpha=0.92)
+
+    fig.suptitle(
+        "Out-of-Order senderekkefølge og klient-side Reorder-Buffer-kostnad (lokal vs. global spline)",
+        fontsize=12.4, fontweight="bold", y=0.955, color=FG_TEXT,
+    )
+    fig.savefig(os.path.join(CHART_DIR, "08_ooo_schedule_and_reorder_buffer.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Figur 09: Per-video 6×9 varmekart vs. d=1, Wire-byte-oppdeling & TCP FPS
+# ───────────────────────────────────────────────────────────────────────────
+
+def plot_09_per_video_heatmap_and_wire(data: dict) -> None:
+    fig = plt.figure(figsize=(16.5, 6.0))
+    gs = gridspec.GridSpec(1, 3, width_ratios=[1.48, 1.0, 0.85], wspace=0.25,
+                           left=0.065, right=0.98, top=0.83, bottom=0.16)
+
+    # Panel A: 6 videoer × 9 prediktorer (% endring mot d=1 in-order, 16b huff_qt_dual)
+    ax1 = fig.add_subplot(gs[0, 0])
+    mat_pct = np.zeros((len(PRESET_ORDER), len(PREDICTOR_ORDER)), dtype=float)
+    mat_rat = np.zeros_like(mat_pct)
+    for ri, preset in enumerate(PRESET_ORDER):
+        r1 = [x for x in data["part_c_batch_stride"]
+              if x["preset"] == preset and x["stride"] == 1 and x["bit_width"] == 16 and x["codec_combo"] == "huff_qt_dual"][0]["ratio_wire"]
+        for ci, pr in enumerate(PREDICTOR_ORDER):
+            r2 = [x for x in data["part_b_factorial"]
+                  if x["preset"] == preset and x["predictor"] == pr and x["codec_combo"] == "huff_qt_dual"][0]["ratio_wire"]
+            mat_rat[ri, ci] = r2
+            mat_pct[ri, ci] = 100.0 * (r2 - r1) / r1
+
+    im = ax1.imshow(mat_pct, cmap="RdYlGn", vmin=-45.0, vmax=12.0, aspect="auto")
+    for ri in range(len(PRESET_ORDER)):
+        for ci in range(len(PREDICTOR_ORDER)):
+            pct = mat_pct[ri, ci]
+            rat = mat_rat[ri, ci]
+            rgba = im.cmap(im.norm(pct))
+            lum = 0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]
+            tcol = "#0b1120" if lum > 0.48 else "#ffffff"
+            sign = "+" if pct >= 0 else ""
+            ax1.text(ci, ri, f"{rat:.2f}×\n({sign}{pct:.1f}%)",
+                     ha="center", va="center", fontsize=6.4, fontweight="bold" if pct > 0 else "normal", color=tcol)
+
+    ax1.set_xticks(range(len(PREDICTOR_ORDER)))
+    ax1.set_xticklabels([PREDICTOR_INFO[p].short_label for p in PREDICTOR_ORDER], rotation=32, ha="right", fontsize=7.6)
+    ax1.set_yticks(range(len(PRESET_ORDER)))
+    ax1.set_yticklabels([PRESET_SHORT[p].replace("\n", " ") for p in PRESET_ORDER], fontsize=7.8)
+    ax1.set_title("A. Tapsfri TCP-rate per video (d=2, 16-bit)\nFarge = % endring mot sekvensiell d=1", fontsize=9.4, fontweight="bold")
+    cbar = fig.colorbar(im, ax=ax1, fraction=0.036, pad=0.02)
+    cbar.set_label("% vs. d=1", fontsize=7.5, color=FG_MUTED)
+    cbar.ax.tick_params(labelsize=7.0, colors=FG_MUTED)
+
+    # Panel B: Wire-byte-dekomponering (Anker-strøm vs. Gap-strøm + overhead-notat)
+    ax2 = fig.add_subplot(gs[0, 1])
+    style_ax(ax2, grid_axis="y")
+    combos = ["raw_flat", "raw_qt", "huff_flat", "huff_qt_skip", "huff_qt_dual"]
+    clabels = ["Rå\nFlat", "Kun QT\n(rå)", "Kun\nHuff", "Huff +\nQT-Skip", "Huff +\nQT-Dual"]
+    anc_mib, gap_mib, ovh_pct = [], [], []
+    for cb in combos:
+        rs = [x for x in data["part_b_factorial"] if x["predictor"] == "pchip" and x["codec_combo"] == cb]
+        ab = sum(x["anchor_wire_bytes"] for x in rs)
+        gb = sum(x["gap_wire_bytes"] for x in rs)
+        wb = sum(x["wire_bytes"] for x in rs)
+        ov = sum(x["header_bytes"] + x["tree_bytes"] + x["table_bytes"] for x in rs)
+        anc_mib.append(ab / 1048576.0)
+        gap_mib.append(gb / 1048576.0)
+        ovh_pct.append(100.0 * ov / wb)
+
+    xs = np.arange(len(combos))
+    ax2.bar(xs, anc_mib, width=0.62, color=C_32, label="Anker-strøm (PASS_ANCHOR)")
+    ax2.bar(xs, gap_mib, width=0.62, bottom=anc_mib, color=C_CYAN, label="Gap-strøm (PASS_GAP_RESIDUAL)")
+    for i, (a, g, ov) in enumerate(zip(anc_mib, gap_mib, ovh_pct)):
+        tot = a + g
+        ax2.text(i, tot + 0.35, f"{tot:.2f} MiB\n(ovh {ov:.1f}%)", ha="center", va="bottom", fontsize=6.7, color=FG_TEXT)
+    ax2.axhline(18.5625, color=C_SLATE, ls="--", lw=1.0, alpha=0.7, label="Rå video (18,56 MiB)")
+    ax2.set_xticks(xs)
+    ax2.set_xticklabels(clabels, fontsize=7.6)
+    ax2.set_ylabel("Sendte TCP-bytes (hele korpuset) [MiB]", fontsize=8.4)
+    ax2.set_ylim(0, 21.8)
+    ax2.set_title("B. Wire-fordeling i 2×2-matrisen\n(PCHIP, d=2, 16-bit, tapsfri)", fontsize=9.4, fontweight="bold")
+    ax2.legend(fontsize=7.0, loc="upper right", facecolor=BG_PANEL, edgecolor=BORDER)
+
+    # Panel C: Effektiv Live TCP FPS per prediktor
+    ax3 = fig.add_subplot(gs[0, 2])
+    style_ax(ax3, grid_axis="x")
+    fps_rows = []
+    for pr in PREDICTOR_ORDER:
+        rs = [x for x in data["part_b_factorial"] if x["predictor"] == pr and x["codec_combo"] == "huff_qt_dual"]
+        fps_rows.append((pr, float(np.mean([x["effective_fps"] for x in rs]))))
+    fps_rows.sort(key=lambda t: t[1])
+    ys = np.arange(len(fps_rows))
+    ax3.barh(ys, [v for _, v in fps_rows], height=0.65, color=[PRED_COLORS[p] for p, _ in fps_rows], alpha=0.92)
+    for i, (_, v) in enumerate(fps_rows):
+        ax3.text(v + 0.8, i, f"{v:.1f} FPS", va="center", ha="left", fontsize=7.3, color=FG_TEXT, fontweight="bold")
+    ax3.axvline(15.0, color=C_YEL, ls=":", lw=1.2)
+    ax3.axvline(30.0, color=C_16, ls=":", lw=1.2)
+    ax3.text(15.0, len(fps_rows) - 0.36, "15 FPS", color=C_YEL, fontsize=6.6, ha="center", va="bottom", fontweight="bold")
+    ax3.text(30.0, len(fps_rows) - 0.36, "30 FPS", color=C_16, fontsize=6.6, ha="center", va="bottom", fontweight="bold")
+    ax3.set_yticks(ys)
+    ax3.set_yticklabels([PREDICTOR_INFO[p].short_label for p, _ in fps_rows], fontsize=7.7)
+    ax3.set_xlabel("Effektiv ende-til-ende TCP [FPS]", fontsize=8.3)
+    ax3.set_xlim(0, 60)
+    ax3.set_ylim(-0.6, len(fps_rows) + 0.15)
+    ax3.set_title("C. Live TCP-hastighet\n(d=2, 16-bit, Huff+QT-Dual)", fontsize=9.4, fontweight="bold")
+
+    fig.suptitle(
+        "Per-video gevinst mot d=1, anker/gap wire-dekomponering og målt TCP-gjennomstrømning (tapsfri)",
+        fontsize=12.2, fontweight="bold", y=0.955, color=FG_TEXT,
+    )
+    fig.savefig(os.path.join(CHART_DIR, "09_per_video_heatmap_and_wire_breakdown.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# Figur 10: Visuell d_max-nedbrytning (d=1..24) + ekte 1D piksel-splines
+# ───────────────────────────────────────────────────────────────────────────
+
+def plot_10_distance_breakdown_and_1d_splines(data: dict) -> None:
+    w, h, ch = 128, 96, 3
+    n_frames = 88
+    t_show = 37  # Oddetall: garantert ekte gap-bilde for ALLE d ∈ {2, 4, 8, 16, 24}!
+
+    src_sol = create_preset_source("natur_solnedgang", w, h, ch)
+    src_sol.reset()
+    sol_frames = [src_sol.next_frame()[0] for _ in range(n_frames)]
+    sol_arr = np.stack([np.frombuffer(f, dtype=np.uint8).reshape(h, w, ch) for f in sol_frames], axis=0)
+
+    src_dyn = create_preset_source("dynamisk", w, h, ch)
+    src_dyn.reset()
+    dyn_frames = [src_dyn.next_frame()[0] for _ in range(n_frames)]
+    dyn_arr = np.stack([np.frombuffer(f, dtype=np.uint8).reshape(h, w, ch) for f in dyn_frames], axis=0)
+
+    fig = plt.figure(figsize=(16.2, 8.9))
+    outer = gridspec.GridSpec(2, 1, height_ratios=[1.18, 1.0], hspace=0.29,
+                              left=0.04, right=0.98, top=0.89, bottom=0.07)
+
+    # Øverst: 2×6 visuell nedbrytning d=1, 2, 4, 8, 16, 24 på Solnedgang t=22 (drop-gap PCHIP)
+    top_gs = gridspec.GridSpecFromSubplotSpec(2, 6, subplot_spec=outer[0, 0], wspace=0.06, hspace=0.22)
+    d_list = [1, 2, 4, 8, 16, 24]
+    orig_u8 = sol_arr[t_show]
+
+    for ci, d in enumerate(d_list):
+        if d == 1:
+            pm = orig_u8
+            r_row = [x for x in data["part_c_batch_stride"]
+                     if x["preset"] == "natur_solnedgang" and x["stride"] == 1 and x["bit_width"] == 16 and x["codec_combo"] == "huff_qt_dual"][0]
+            rate_str = f"{r_row['ratio_wire']:.2f}× (tapsfri)"
+            sub_b = "Referanse (0 feil)\nPSNR = ∞ dB"
+            hm = np.zeros((h * 2, w * 2, 3), dtype=np.uint8)
+            hm[:, :] = (11, 17, 32)
+            tcol = FG_TEXT
+        else:
+            anchors, _ = build_anchor_schedule(n_frames, d, pin_last=True)
+            if t_show in anchors:
+                pm = orig_u8
+            else:
+                anc_list = [sol_frames[a] for a in anchors]
+                pm = predict_gap_frames(anchors, anc_list, [t_show], "pchip", (h, w, ch))[t_show]
+            st = compute_residual_stats(orig_u8, pm)
+            # Anker wire-rate er identisk for alle prediktorer i drop-gap
+            dg_rows = [x for x in data["part_d_drop_gap"]
+                       if x["preset"] == "natur_solnedgang" and x["stride"] == d and x["bit_width"] == 16 and x["codec_combo"] == "huff_qt_dual"]
+            rate = dg_rows[0]["ratio_wire"]
+            rate_str = f"{rate:.2f}× (drop-gap)"
+            # Finn nærmeste venstre/høyre anker rundt t=22
+            a_l = max(a for a in anchors if a <= t_show)
+            a_r = min(a for a in anchors if a >= t_show)
+            sub_b = f"Ankre [{a_l}, {a_r}]  •  PSNR={st['psnr_db']:.1f} dB\nMAE={st['mae']:.2f}  |  H₀={st['entropy_h0_bpb']:.2f} b/B"
+            hm = _ppm_to_rgb(render_error_heatmap_ppm(sol_frames[t_show], pm.tobytes(), w, h, ch, zoom=2, gain=5.0))
+            tcol = C_16 if st["psnr_db"] >= 30 else (C_32 if st["psnr_db"] >= 24 else C_64)
+
+        ax_t = fig.add_subplot(top_gs[0, ci])
+        ax_t.imshow(pm, interpolation="nearest")
+        ax_t.set_title(f"d={d}  (gap={d-1})\n{rate_str}", fontsize=7.9, fontweight="bold", color=tcol)
+        ax_t.set_xticks([]); ax_t.set_yticks([])
+
+        ax_b = fig.add_subplot(top_gs[1, ci])
+        ax_b.imshow(hm, interpolation="nearest")
+        ax_b.set_title(sub_b, fontsize=6.9, color=FG_TEXT)
+        ax_b.set_xticks([]); ax_b.set_yticks([])
+
+        for ax in (ax_t, ax_b):
+            for sp in ax.spines.values():
+                sp.set_color(BORDER)
+                sp.set_linewidth(1.0)
+
+    # Nederst: 1×2 ekte 1D piksel-interpolasjonskurver (t = 0..32, ankre d=4)
+    bot_gs = gridspec.GridSpecFromSubplotSpec(1, 2, subplot_spec=outer[1, 0], wspace=0.16)
+    t_end = 33
+    ts_all = list(range(t_end))
+    d_1d = 4
+    anc_1d, gap_1d = build_anchor_schedule(t_end, d_1d, pin_last=True)
+
+    # Finn en visuelt rik bølgeglimt-piksel i Solnedgang og en skarp kant-piksel i Dynamisk
+    sol_sub = sol_arr[:t_end, 60:90, 48:80, 0].astype(float)  # R-kanal i solrefleksjonen
+    sy, sx = np.unravel_index(np.argmax(np.std(sol_sub, axis=0)), sol_sub.shape[1:])
+    sol_sig = sol_arr[:t_end, 60 + sy, 48 + sx, 0]
+
+    dyn_sub = dyn_arr[:t_end, 20:76, 20:108, 1].astype(float)
+    # Velg piksel med skarpe steg (høy maks 1-stegs endring + flere endringer)
+    jumps = np.abs(np.diff(dyn_sub, axis=0))
+    score = np.max(jumps, axis=0) * ((jumps > 40).sum(axis=0) >= 2) * ((jumps > 40).sum(axis=0) <= 5)
+    dy, dx = np.unravel_index(np.argmax(score), score.shape)
+    dyn_sig = dyn_arr[:t_end, 20 + dy, 20 + dx, 1]
+
+    one_d_specs = [
+        (sol_sig, f"A. Ekte 1D pikselkurve — Solnedgang (y={60+sy}, x={48+sx}, R-kanal, d=4)\nJevn bølgebevegelse: PCHIP/Catmull-Rom følger bølgen, Lin-Ekstrap skyter over", 0),
+        (dyn_sig, f"B. Ekte 1D pikselkurve — Dynamisk (y={20+dy}, x={20+dx}, G-kanal, d=4)\nSkarpt steg: Cubic Natural/Catmull-Rom ringer og oversvinger, PCHIP er monoton", 1),
+    ]
+    curve_preds = [
+        ("nearest", "--", 1.15),
+        ("linear", "-", 1.35),
+        ("catmull_rom", "-", 1.55),
+        ("pchip", "-", 2.0),
+        ("cubic_natural", ":", 1.65),
+        ("linear_extrap", "-.", 1.15),
+    ]
+
+    for sig, title, bi in one_d_specs:
+        ax = fig.add_subplot(bot_gs[0, bi])
+        style_ax(ax, grid_axis="both")
+        anc_set = set(anc_1d)
+        anc_bytes = [bytes([int(sig[a])]) for a in anc_1d]
+        ax.plot(ts_all, sig, "-", color="#ffffff", lw=2.2, alpha=0.88, label="Original F(t)", zorder=3)
+        for pr, ls, lw in curve_preds:
+            pm_map = predict_gap_frames(anc_1d, anc_bytes, gap_1d, pr, (1, 1, 1))
+            y_curve = [int(sig[t]) if t in anc_set else int(pm_map[t][0, 0, 0]) for t in ts_all]
+            ax.plot(ts_all, y_curve, ls=ls, lw=lw, color=PRED_COLORS[pr], alpha=0.9, label=PREDICTOR_INFO[pr].short_label, zorder=4)
+        ax.scatter(anc_1d, [sig[a] for a in anc_1d], color=C_YEL, edgecolor="#0b1120", s=62, zorder=6, label="Ankre (d=4)")
+        ax.set_xlabel("Bildeindeks t", fontsize=8.5)
+        ax.set_ylabel("Pikselintensitet (0..255)", fontsize=8.5)
+        ax.set_title(title, fontsize=8.8, fontweight="bold")
+        ax.set_xlim(-0.5, t_end - 0.5)
+        ax.set_ylim(-8, 305)
+        ax.set_yticks([0, 50, 100, 150, 200, 255])
+        ax.legend(fontsize=6.9, ncol=4, loc="upper center", facecolor=BG_PANEL, edgecolor=BORDER, framealpha=0.94)
+
+    fig.suptitle(
+        f"Hva skjer når avstanden d blir for stor? Visuell nedbrytning (Solnedgang t={t_show}, PCHIP drop-gap) og ekte 1D piksel-splines",
+        fontsize=12.1, fontweight="bold", y=0.96, color=FG_TEXT,
+    )
+    fig.savefig(os.path.join(CHART_DIR, "10_distance_breakdown_and_1d_splines.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
+    extra_only = "--extra-only" in sys.argv
     with open(JSON_PATH, "r", encoding="utf-8") as fh:
         data = json.load(fh)
-    plot_01_distance_and_dmax(data)
-    plot_02_factorial_2x2(data)
-    plot_03_ooo_batch_vs_distance(data)
-    plot_04_drop_gap_and_tol2(data)
-    plot_05_visual_predictions()
-    print("Lagret 5 norske prediksjons-diagrammer i:", CHART_DIR)
+    if not extra_only:
+        plot_01_distance_and_dmax(data)
+        plot_02_factorial_2x2(data)
+        plot_03_ooo_batch_vs_distance(data)
+        plot_04_drop_gap_and_tol2(data)
+        plot_05_visual_predictions()
+    plot_06_corpus_gallery(data)
+    plot_07_nordlys_vs_dynamisk_splines()
+    plot_08_ooo_schedule_and_pareto(data)
+    plot_09_per_video_heatmap_and_wire(data)
+    plot_10_distance_breakdown_and_1d_splines(data)
+    print("Lagret norske prediksjons-diagrammer i:", CHART_DIR)
 
 
 if __name__ == "__main__":
