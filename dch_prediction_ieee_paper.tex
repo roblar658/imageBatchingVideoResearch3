@@ -1,0 +1,1206 @@
+\documentclass[conference,a4paper]{IEEEtran}
+
+% XeTeX / Tectonic UTF-8 + IEEE Times-compatible typography (reproducible OpenType)
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[
+    Extension = .otf,
+    UprightFont = *-regular,
+    BoldFont = *-bold,
+    ItalicFont = *-italic,
+    BoldItalicFont = *-bolditalic,
+  ]
+  \setsansfont{texgyreheros}[
+    Extension = .otf,
+    UprightFont = *-regular,
+    BoldFont = *-bold,
+    ItalicFont = *-italic,
+    BoldItalicFont = *-bolditalic,
+    Scale = MatchLowercase,
+  ]
+  \setmonofont{texgyrecursor}[
+    Extension = .otf,
+    UprightFont = *-regular,
+    BoldFont = *-bold,
+    ItalicFont = *-italic,
+    BoldItalicFont = *-bolditalic,
+    Scale = 0.85,
+  ]
+\else
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{newtxtext}
+\fi
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[english]{babel}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{caption}
+\usepackage[hidelinks,
+  pdftitle={Out-of-Order Strided Anchor Batching and Deterministic Temporal Prediction for Multi-Frame Delta-Canonical Huffman Video Coding},
+  pdfauthor={Gemini, AI made by Google},
+  pdfsubject={IEEE Technical Report: 2x2 Huffman x Quadtree Factorial Analysis, Nine Spline/Linear/Nearest Predictors, and Maximum Distance Bounds}
+]{hyperref}
+
+% Standard IEEE caption styles (override babel english defaults)
+\addto\captionsenglish{%
+  \renewcommand{\figurename}{Fig.}%
+  \renewcommand{\tablename}{TABLE}%
+}
+\renewcommand{\figurename}{Fig.}
+\renewcommand{\tablename}{TABLE}
+\captionsetup[figure]{font=footnotesize,labelfont=bf,labelsep=period,justification=justified,singlelinecheck=false}
+\captionsetup[table]{font=footnotesize,labelfont=sc,labelsep=newline,justification=centering,textfont=sc}
+\emergencystretch=1.6em
+
+% Theorem, lemma, proposition, and corollary environments
+\newtheoremstyle{ieeestyle}{4pt}{4pt}{\itshape}{}{\bfseries}{.}{0.5em}{}
+\theoremstyle{ieeestyle}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+
+% Colors matching companion IEEE series
+\definecolor{figborder}{HTML}{2D3F63}
+\definecolor{hdrgray}{HTML}{475569}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\fontsize{7.3}{9}\selectfont\color{hdrgray}\textit{IEEE Technical Report --- Out-of-Order Strided Prediction + Multi-Frame Batch-DCH \& Quadtree (8/16/32/64-bit)}}
+\fancyhead[R]{\fontsize{7.3}{9}\selectfont\color{hdrgray}Gemini, AI made by Google}
+\fancyfoot[C]{\fontsize{8}{10}\selectfont\color{hdrgray}\thepage}
+
+\fancypagestyle{firstpage}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \fancyfoot[C]{\fontsize{8}{10}\selectfont\color{hdrgray}\thepage}
+}
+
+\newcommand{\framedfig}[2][0.99\textwidth]{%
+  \fboxsep=1.4pt\fboxrule=0.6pt%
+  \textcolor{figborder}{\fbox{\includegraphics[width=#1]{#2}}}%
+}
+\newcommand{\unitcap}[1]{{\normalfont\scriptsize #1}}
+\newcommand{\codecap}[1]{{\normalfont\scriptsize\texttt{#1}}}
+\newcommand{\clipop}{\mathrm{clip}}
+
+\hyphenation{Huff-man ca-non-i-cal code-length code-lengths quad-tree quad-trees pre-dic-tor pre-dic-tors in-ter-po-la-tion ex-trap-o-la-tion re-or-der stream-ing re-sid-u-al sin-gle-ton par-ti-tion-ing ser-i-al-i-za-tion mo-no-to-nic-i-ty Her-mite tri-di-ag-o-nal}
+
+\begin{document}
+
+\title{Out-of-Order Strided Anchor Batching and\\Deterministic Temporal Prediction for Multi-Frame\\Batch-DCH Video Coding: $2\times 2$ Codec Matrix,\\Spline Analysis, and Maximum-Distance Bounds}
+
+\author{%
+  \IEEEauthorblockN{Gemini}
+  \IEEEauthorblockA{\textit{AI made by Google}\\
+  Technical Report and Mathematical Documentation\\
+  Repository: \url{https://github.com/roblar658/imageBatchingVideoResearch3}\\
+  December 2026}
+}
+
+\maketitle
+\thispagestyle{firstpage}
+
+\begin{abstract}
+Sequential multi-frame byte-lane batching packs $k = W/8$ adjacent video frames ($W \in \{8, 16, 32, 64\}$) into a single word for Delta-Canonical Huffman (DCH) coding, relying strictly on causal first-order differences $F_t - F_{t-1}$. This paper introduces and rigorously analyzes \emph{out-of-order strided anchor batching} combined with deterministic temporal gap prediction: anchors $\mathcal{A} = \{0, d, 2d, \dots, \lfloor (N-1)/d \rfloor d\} \cup \{N-1\}$ separated by gap $g = d - 1$ are transmitted first across $W$-bit byte-lane batches over live loopback TCP, followed in minimum-latency interleaved order by predicted gap frames reconstructed via a client-side reorder buffer. We systematically cross a complete $2\times 2$ codec factorial matrix ($\mathrm{Huffman} \in \{\mathrm{Off}, \mathrm{On}\} \times \mathrm{Quadtree} \in \{\mathrm{Off}, \mathrm{On}\}$, spanning \texttt{raw\_flat}, \texttt{raw\_qt}, \texttt{huff\_flat}, \texttt{huff\_qt\_skip}, and \texttt{huff\_qt\_dual}) against nine bit-deterministic pure-NumPy predictors (\texttt{prev\_hold}, \texttt{nearest}, \texttt{linear}, \texttt{linear\_extrap}, \texttt{catmull\_rom}, \texttt{pchip}, \texttt{akima}, \texttt{cubic\_natural}, and \texttt{bspline\_cubic}; verified to $\max|\Delta| = 0$ against \texttt{scipy.interpolate}), four batch widths ($8/16/32/64$~bit), and explicit maximum-distance bounds $d_{\max}$ across $d \in \{1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24\}$. We establish seven formal results: prefix-stencil invariance, exact modular invertibility, closed-loop zero-drift error boundedness $|F_t - \hat{F}_t| \le \mathrm{tol}$ with lossless anchors, streaming reorder-buffer and clip-span bounds $\mathrm{span}(W,d) = (k-1)d < N$, smooth-vs.-discontinuous spline approximation order and entropy crossover, large-stride $16\text{b} \to 32\text{b}$ crossover, and PCHIP monotonicity. Across \textbf{540} vectorized prediction curves and \textbf{2,368} TCP table rows (\textbf{2,284} unique live TCP executions, \textbf{2,242} distinct configurations, 2,132.4~s total, \textbf{0 CRC32 errors}) on six 88-frame clips (528 frames, $18.5625$~MiB raw), out-of-order cubic splines \emph{beat sequential $d=1$ Batch-DCH losslessly} on natural video ($2.718\times$ vs.\ $2.691\times$ at 16-bit with a 5-frame / 0.33~s buffer; $+6.2\%$ at 8-bit; $+6.6\%$ at 64-bit, $d=4$). Conversely, sharp synthetic edges trigger Gibbs ringing in unconstrained splines, where \texttt{prev\_hold}/\texttt{nearest} lead and monotone \texttt{pchip} wins overall corpus coding ($3.494\times$ at $d=2$). Under large strides, 32-bit overtakes 16-bit at $d \ge 6$ (\texttt{huff\_qt\_dual}) and $d \ge 4$ (\texttt{huff\_flat}), while 64-bit overflows the clip at $d=16$ ($\mathrm{span}=112 \ge 88$). In closed-loop near-lossless coding ($\mathrm{tol}=\pm 2$), \texttt{pchip} ($d=2$) skips \textbf{65.5\%} of gap blocks, lifting natural-video rate by $+8.8\%$ ($2.956\times$ mean / $2.946\times$ byte-weighted, $58.72$~dB, zero drift) and $+25.2\%$ without Huffman (\texttt{raw\_qt}, $d=4$). In lossy drop-gap mode (0 gap wire bytes), corpus compression reaches $8.341\times$ at $d=4$ and $27.438\times$ at $d=24$ ($87.01\times$ on \emph{Calm} at 64-bit), while local \texttt{catmull\_rom} matches global \texttt{cubic\_natural} within $0.25$~dB ($32.21$ vs.\ $32.46$~dB) using a \textbf{9.7$\times$ smaller reorder buffer} (9 vs.\ 87 frames). We also document the 56-byte binary \texttt{DHVP} packet protocol and interactive two-phase Tkinter studio.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Out-of-order video streaming, strided anchor batching, temporal prediction, cubic spline interpolation, Catmull--Rom, PCHIP, Akima spline, B-spline, adaptive Huffman coding, temporal quadtree, reorder buffer, closed-loop near-lossless coding, maximum stride bound.
+\end{IEEEkeywords}
+
+% =========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+In our three preceding studies on lightweight byte-aligned video streaming over TCP~\cite{dch2026,dchbatch2026,dchquad2026}, every encoder transmitted frames strictly in causal display order ($F_0, F_1, F_2, \dots, F_{N-1}$) using first-order backward differencing $\Delta F_t = (F_t - F_{t-1}) \bmod 256$. Packing $k = W/8$ consecutive frames into $W$-bit byte-lane words ($W \in \{8,16,32,64\}$) lowered the instantaneous Huffman symbol floor from $1.0$ to $1/k$~bit/byte (b/B)~\cite{dchbatch2026}, while adding a hierarchical Temporal Quadtree (\texttt{SKIP}/\texttt{CALM}/\texttt{ACTIVE}) silenced static backgrounds and separated noisy moving foregrounds, achieving $3.788\times$ 100\% lossless over the six-video corpus at 16-bit and $20.05\times$ on sparse synthetic motion at 8-bit~\cite{dchquad2026}.
+
+Yet causal backward differencing leaves substantial \emph{bidirectional temporal redundancy} unexploited. On continuous natural video such as drifting aurora curtains, cascading water, and oscillating ocean wave reflections, each pixel intensity $F_t(x,y,c)$ follows a locally smooth function of discrete time $t$. A single-sided first difference incurs $O(h)$ truncation error proportional to velocity $|F'(t)|$, whereas \emph{centered interpolation} from surrounding anchor frames suppresses first-order velocity completely ($O(h^2)$ for piecewise linear, $O(h^4)$ for cubic splines on $C^4$ trajectories). Unlocking bidirectional interpolation requires breaking display order: \emph{anchors} spaced by stride $d \ge 2$ (leaving gap $g = d - 1$ intermediate frames) must be batched and transmitted \emph{out of order}, reconstructed at the receiver inside a reorder buffer, and used to synthesize deterministic predictions $P_t$ before either decoding gap residuals $R_t = (F_t - P_t) \bmod 256$ or dropping gap bytes altogether.
+
+Introducing strided out-of-order batching alongside both adaptive Huffman coding and Temporal Quadtree partitioning creates rich, non-obvious interactions across prediction order, entropy coding, spatial sparsity, batch bit-width $W$, and buffering delay. Specifically, this technical report investigates six core research questions:
+\begin{itemize}
+  \item[\textbf{Q1:}] \emph{Lossless feasibility:} Because anchor deltas $\Delta A_j = A_j - A_{j-1}$ jump across $d$ frames (higher entropy than $d=1$), can lower gap-residual entropy $H_0(F_t - P_t)$ compensate tightly enough for out-of-order prediction to \emph{beat} sequential $d=1$ Batch-DCH losslessly on real TCP wire traffic?
+  \item[\textbf{Q2:}] \emph{Predictor hierarchy:} Across zero-order (\texttt{prev\_hold}, \texttt{nearest}), first-order (\texttt{linear}, \texttt{linear\_extrap}), local $C^1$ cubic (\texttt{catmull\_rom}, \texttt{pchip}, \texttt{akima}), global $C^2$ (\texttt{cubic\_natural}), and smoothing $C^2$ (\texttt{bspline\_cubic}) predictors, which mathematical class excels on smooth natural video versus sharp synthetic animations?
+  \item[\textbf{Q3:}] \emph{$2\times 2$ codec factorial isolation:} What are the independent and synergistic wire-byte reductions of adaptive canonical Huffman coding and Temporal Quadtree partitioning when applied to predicted residuals ($\mathrm{Huff} \in \{\mathrm{Off},\mathrm{On}\} \times \mathrm{QT} \in \{\mathrm{Off},\mathrm{On}\}$)?
+  \item[\textbf{Q4:}] \emph{Batch-width $\times$ stride coupling:} How does strided batching across $W \in \{8, 16, 32, 64\}$~bit ($k \in \{1, 2, 4, 8\}$) shift the optimal bit-width as $d$ increases, and what happens when a single batch's temporal span $(k-1)d$ exceeds the clip length $N$?
+  \item[\textbf{Q5:}] \emph{Maximum safe distance $d_{\max}$:} What is the largest anchor spacing $d$ supported before prediction collapses under four operational criteria: PSNR thresholds ($40/35/30/25$~dB), lossless entropy crossover $H_0(d) \le H_0(1)$, actual TCP rate vs.\ $d=1$, and reorder-buffer latency at 15~FPS?
+  \item[\textbf{Q6:}] \emph{Near-lossless and lossy drop-gap efficiency:} Under closed-loop $\mathrm{tol}=\pm 2$ with 100\% lossless anchors (zero drift) and lossy \texttt{drop-gap} (0 gap wire bytes), what rate--distortion--latency Pareto frontier emerges?
+\end{itemize}
+
+All empirical results are produced over live loopback TCP (\texttt{127.0.0.1}) by the standalone reference software at \url{https://github.com/roblar658/imageBatchingVideoResearch3}. Consistent with the companion series, all ten comprehensive tables (Tables~\ref{tab:predictors}--\ref{tab:tol2_tail}) and all nine high-resolution figures (Figs.~\ref{fig:arch}--\ref{fig:breakdown_1d}) are placed strictly \emph{after} the References section. Our primary contributions are:
+\begin{enumerate}
+  \item \textbf{Deterministic 9-predictor engine \& \texttt{DHVP} protocol:} Pure-NumPy IEEE-754 \texttt{float64} implementations with exact half-up quantization $\clipop(\lfloor x+0.5\rfloor,0,255)$, verified to $\max|\Delta|=0$ against \texttt{scipy.interpolate}, coupled with a 56-byte big-endian \texttt{DHVP} binary framing layer plus $2m$-byte explicit \texttt{uint16 frame\_ids} for arbitrary out-of-order display reassembly.
+  \item \textbf{Complete mathematical theory (Lemma~1, Theorems~1--4, Proposition~1, Corollary~1):} Formal proofs covering prefix-stencil invariance, modular lossless invertibility, closed-loop zero-drift error boundedness, reorder-buffer and clip-span bounds, spline approximation order versus Gibbs ringing, large-stride $16\text{b}\to 32\text{b}$ crossover, and PCHIP monotonicity.
+  \item \textbf{Large-scale live TCP benchmark:} 540 vectorized prediction curves and 2,368 TCP table rows (2,284 unique live TCP runs, 2,242 distinct parameter configurations, 2,132.4~s wall time, \textbf{0 CRC32 errors}), including an explicit $90$-frame non-divisible partial-tail check.
+  \item \textbf{Discovery of lossless natural-video spline gains:} Out-of-order $d=2$ cubic splines outperform sequential $d=1$ \texttt{huff\_qt\_dual} losslessly across 8-bit ($+6.2\%$), 16-bit ($+1.0\%$, 5-frame buffer), and 64-bit ($+5.4\%$ at $d=2$, $+6.6\%$ at $d=4$).
+  \item \textbf{Discovery of large-stride bit-width crossover and $9.7\times$ buffer saving:} 32-bit overtakes 16-bit at $d\ge 6$ (\texttt{huff\_qt\_dual}) and $d\ge 4$ (\texttt{huff\_flat}), while local \texttt{catmull\_rom} matches global \texttt{cubic\_natural} within $0.25$~dB using $9.7\times$ fewer buffered frames (9 vs.\ 87).
+  \item \textbf{Runnable two-phase GUI studio \& CLI:} Live out-of-order visualization, post-run timeline scrubbing with 5 right-pane inspection modes, 3 clickable bottom charts, and 3 thread-safe background popup analyzers.
+\end{enumerate}
+
+% =========================================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Out-of-Order Coding and Hierarchical B-Frames}
+Decoupling transmission (decoding) order from presentation order has underpinned hybrid video standards since MPEG-1/2 and H.264/AVC~\cite{wiegand2003,sullivan2012}. Hierarchical dyadic B-pictures in Scalable Video Coding (SVC)~\cite{schwarz2007} and HEVC/VVC random-access profiles transmit key frames separated by a Group-of-Pictures (GOP) stride $d$ (commonly $8$, $16$, or $32$) and recursively interpolate interior frames via block-based motion compensation. While motion-compensated DCT codecs maximize lossy compression, they rely on expensive motion search, deblocking filters, and complex arithmetic context models (CABAC). Our work isolates \emph{zero-motion pixel-wise temporal interpolation} paired with multi-frame byte-lane Huffman batching and Temporal Quadtrees, revealing exact analytical tradeoffs between interpolation order, quadtree sparsity, Huffman alphabet overhead, and client reorder-buffer delay without confounding motion-vector bitrate.
+
+\subsection{Spline, Hermite, and Shape-Preserving Interpolation}
+Piecewise cubic spline interpolation is classical in numerical analysis~\cite{deboor1978,burden2010}. Natural cubic splines enforce global $C^2$ continuity by solving a tridiagonal system via the Thomas algorithm~\cite{thomas1949}, achieving $O(h^4)$ convergence on $C^4$ functions at the cost of global stencil support and ringing across jump discontinuities. Cardinal Catmull--Rom splines~\cite{catmull1974} localize support to four knots ($C^1$) using centered secant tangents. To suppress unphysical overshoot near sharp transitions, Fritsch and Carlson~\cite{fritsch1980} derived necessary and sufficient monotonicity constraints for piecewise cubic Hermite interpolation (PCHIP), later refined with non-uniform three-point edge clamping by Moler~\cite{moler2004}, while Akima~\cite{akima1970} introduced locally weighted slopes that isolate step outliers over a six-knot stencil. Uniform cubic B-splines~\cite{deboor1978,unser1999} sacrifice exact knot interpolation ($P(A_i) \ne F_{A_i}$) in exchange for variation-diminishing $C^2$ smoothing that attenuates additive noise. All nine formulations are evaluated here under identical bit-deterministic quantization.
+
+\subsection{Lossless, Near-Lossless, and Quadtree Video Coding}
+Classic lossless/near-lossless image codecs such as CALIC~\cite{wu1997} and LOCO-I / JPEG-LS~\cite{weinberger2000} combine nonlinear spatial predictors with context-conditioned entropy coding and bounded $\ell_\infty$ error $|I - \hat{I}| \le \mathrm{tol}$, while FFV1~\cite{niedermayer2013} and HuffYUV target fast integer-only intra/inter video coding. Dyadic quadtrees~\cite{finkel1974,samet1984,samet1990} and rate--distortion optimal quadtree video partitions~\cite{sullivan1994} provide low-overhead spatial adaptivity. Unlike those codecs, our system packs $k = W/8$ frame slices into byte-aligned $W$-bit words (8/16/32/64~bit) using canonical Huffman prefix codes~\cite{shannon1948,huffman1952,schwartz1964,cover2006} with adaptive table updates (\texttt{KEEP}/\texttt{DELTA}/\texttt{FULL}) and hybrid singleton escaping~\cite{dch2026,dchbatch2026,dchquad2026}.
+
+\subsection{Companion Series Context}
+Paper~I~\cite{dch2026} established single-frame 8-bit DCH and entropy-driven anomaly detection. Paper~II~\cite{dchbatch2026} introduced flat $8/16/32/64$-bit byte-lane Batch-DCH and singleton escaping. Paper~III~\cite{dchquad2026} integrated Temporal Quadtree partitioning (\texttt{flat}/\texttt{skip}/\texttt{dual}/\texttt{hybrid}) with 52-byte \texttt{DHVQ} framing, proving the motion-trail union law and the $64\text{b} \to 8\text{b}$ batch-width inversion on calm scenes. The present Paper~IV extends Paper~III from sequential $d=1$ coding to arbitrary strided out-of-order anchor batching ($d \ge 1$) with nine temporal predictors, explicit $2\times 2$ factorial ablation (including Huffman-disabled raw baselines), and formal maximum-distance bounds $d_{\max}$.
+
+% =========================================================================
+\section{System Architecture and Binary \texttt{DHVP} Protocol}
+\label{sec:arch}
+
+Figure~\ref{fig:arch} illustrates the complete encoder--scheduler--TCP--decoder architecture and binary packet layout.
+
+\subsection{Anchor--Gap Partitioning with Endpoint Pinning}
+Consider an $N$-frame video sequence $\{F_t\}_{t=0}^{N-1}$, where each frame $F_t \in \{0,\dots,255\}^{H \times W_{\mathrm{px}} \times C}$ contains $S = H W_{\mathrm{px}} C$ raw byte subpixels ($128 \times 96 \times 3 = 36{,}864$~B in our benchmark). Given an integer anchor stride $d \ge 1$ (corresponding to interior gap length $g = d - 1$), we partition $\{0,\dots,N-1\}$ into ordered \emph{anchor} and \emph{gap} index sets with mandatory endpoint pinning (\texttt{pin\_last=True}):
+\begin{equation}
+  \mathcal{A} = \{0, d, 2d, \dots, \lfloor (N-1)/d \rfloor d\} \cup \{N-1\},
+  \label{eq:anchor_set}
+\end{equation}
+\begin{equation}
+  \mathcal{G} = \{0, 1, \dots, N-1\} \setminus \mathcal{A}.
+  \label{eq:gap_set}
+\end{equation}
+Let $M = |\mathcal{A}|$ and denote the sorted anchor sequence by $0 = A_0 < A_1 < \dots < A_{M-1} = N-1$. Endpoint pinning guarantees that every gap frame $t \in \mathcal{G}$ lies strictly inside a bracketed interval $(A_i, A_{i+1})$ with $h_i = A_{i+1} - A_i \in [2, d]$, eliminating unstable right-edge extrapolation whenever $(N-1) \bmod d \ne 0$. Note that when $d=1$, $\mathcal{A} = \{0,\dots,N-1\}$, $\mathcal{G} = \emptyset$, and the codec reduces directly to sequential in-order Batch-DCH. When $(N-1) \bmod d \ne 0$, the final interval $h_{M-2} = (N-1) - A_{M-2} < d$ is \emph{non-uniform}, necessitating exact non-uniform knot spacing in all spline solvers (Section~\ref{sec:predictors}).
+
+\subsection{Dual Independent Pass Streams}
+Anchor deltas and gap prediction residuals exhibit fundamentally different statistical distributions: anchor deltas $\Delta A_j = (A_j - A_{j-1}) \bmod 256$ span $d$ frame intervals (broader tails, higher variance), whereas gap residuals $R_t = (F_t - P_t) \bmod 256$ are tightly concentrated near zero for smooth motion. Merging both streams into a single adaptive Huffman model would induce destructive codebook churn on every transition between anchor and gap packets. Accordingly, \texttt{network/stream\_nodes.py} instantiates two completely decoupled adaptive codec pipelines on both server and client:
+\begin{itemize}
+  \item \textbf{Anchor pipeline (\texttt{PASS\_ANCHOR = 0}):} Groups consecutive anchors into $W$-bit byte-lane batches of size $m \le k = W/8$ (zero-padding trailing lanes when $M \bmod k \ne 0$, with exact frame count $m$ carried in the header). Importantly, whenever $d > 1$, anchor encoding forces $\mathrm{tol}_{\mathrm{anchor}} = 0$ (100\% bit-exact losslessness) even when the user enables near-lossless $\mathrm{tol} > 0$ on gap frames.
+  \item \textbf{Gap residual pipeline (\texttt{PASS\_GAP\_RESIDUAL = 1}):} Groups ready gap frames into $W$-bit batches of up to $k$ frames, encoding $R_t = (F_t - P_t) \bmod 256$ with separate canonical Huffman tables (or raw bytes when \texttt{use\_huffman=False}) and independent Quadtree $\Delta$-tree history.
+  \item \textbf{Gap drop mode (\texttt{PASS\_GAP\_DROP = 2}):} When \texttt{--drop-gap} is enabled, \emph{zero} gap residual bytes are transmitted (\texttt{gap\_wire\_bytes = 0}). The receiver immediately synthesizes every dropped gap frame whose stencil requirement is met upon receiving each anchor batch.
+\end{itemize}
+
+\subsection{Complete $2\times 2$ Codec Factorial Matrix}
+To isolate the exact contribution of adaptive entropy coding versus spatial-temporal Quadtree partitioning (and their interaction), we define two orthogonal binary factors: $\mathrm{Huffman} \in \{\mathrm{Off}, \mathrm{On}\}$ (controlled by header bit~6, \texttt{FLAG\_USE\_HUFFMAN = 0x40}) and $\mathrm{Quadtree} \in \{\mathrm{Off}, \mathrm{On}\}$ (\texttt{qt\_mode} $\in \{0,1,2,3\}$). Their cross-product yields five benchmarked variants (plus a sixth mixed-width variant \texttt{huff\_qt\_hybrid} available in the codec, CLI \texttt{--matrix}, and GUI):
+\begin{enumerate}
+  \item \texttt{raw\_flat} ($\mathrm{Huff}=0, \mathrm{QT}=0$): Raw uncompressed residual bytes packed per batch (reference wire baseline $\approx 0.999\times$ due to \texttt{DHVP} headers).
+  \item \texttt{raw\_qt} ($\mathrm{Huff}=0, \mathrm{QT}=1$): Temporal Quadtree skipping all-zero (or $|e| \le \mathrm{tol}$) leaves, emitting raw uncompressed bytes for \texttt{ACTIVE} leaves.
+  \item \texttt{huff\_flat} ($\mathrm{Huff}=1, \mathrm{QT}=0$): Adaptive canonical $W$-bit byte-lane Huffman coding over unpartitioned frames, with hybrid singleton escaping (\texttt{FLAG\_ESCAPE\_SINGLETONS = 0x80}) and stability threshold $0.35$.
+  \item \texttt{huff\_qt\_skip} ($\mathrm{Huff}=1, \mathrm{QT}=1$): Two-class Quadtree (\texttt{SKIP}/\texttt{ACTIVE}) with a single shared $W$-bit Huffman codebook for \texttt{ACTIVE} leaves.
+  \item \texttt{huff\_qt\_dual} ($\mathrm{Huff}=1, \mathrm{QT}=2$): Three-class Quadtree (\texttt{SKIP}/\texttt{CALM}/\texttt{ACTIVE}, $\tau_{\mathrm{calm}} = 2$) with disjoint \texttt{CALM} ($|\Sigma_{\mathrm{calm}}^{(W)}| \le 5^k$) and \texttt{ACTIVE} $W$-bit canonical Huffman codebooks.
+\end{enumerate}
+All Quadtree variants partition the $128\times 96$ frame into $4 \times 3 = 12$ exact $32\times 32$ root tiles down to $b_{\min} = 4$ with bottom-up identical-class collapse and minimum-wire $\Delta$-tree serialization (\texttt{KEEP}/\texttt{RAW}/\texttt{XOR\_RLE}), inheriting the exact spatial core of~\cite{dchquad2026}. In addition, a 128-byte dense/sparse header guard (\texttt{len(b0) == 128}) in \texttt{codec/batch\_huffman.py} ensures unambiguous decoding on 8-bit singleton-escape packets.
+
+\subsection{Minimum-Latency Interleaved Out-of-Order Scheduler}
+Let $r(t) \in \{0, \dots, M-1\}$ denote the highest anchor index required by a given predictor to compute $P_t$ for gap frame $t \in \mathcal{G}$ (formalized in Section~\ref{sec:predictors}). Let the anchor batches be $B_0^{(A)}, B_1^{(A)}, \dots, B_{Q-1}^{(A)}$, where $Q = \lceil M / k \rceil$. Algorithmically, \texttt{plan\_out\_of\_order\_schedule} minimizes client buffering as follows:
+\begin{enumerate}
+  \item Emit anchor batch $B_q^{(A)}$, updating the highest transmitted anchor index $a_{\max}$.
+  \item Append all unscheduled gap frames $t \in \mathcal{G}$ satisfying $r(t) \le a_{\max}$ (in ascending display order) to a ready queue $\mathcal{R}$.
+  \item Flush every complete batch of $k$ frames from $\mathcal{R}$ immediately as \texttt{PASS\_GAP\_RESIDUAL} packets; once the final anchor batch ($q = Q-1$) is emitted, flush any trailing partial batch ($1 \le |\mathcal{R}| < k$).
+\end{enumerate}
+On the client side, incoming reconstructed frames enter a dictionary reorder buffer $\mathcal{B}$, while a contiguous display cursor $t_{\mathrm{next}}$ (initialized to $0$) pops and emits every frame while $t_{\mathrm{next}} \in \mathcal{B}$, recording peak occupancy $\max |\mathcal{B}|$ in frames and KiB ($36$~KiB/frame at $128\times 96\times 3$).
+
+\subsection{Fixed 56-Byte Binary \texttt{DHVP} Packet Protocol}
+Table~\ref{tab:protocol} and Fig.~\ref{fig:arch}(B) specify the exact binary TCP framing format implemented in \texttt{codec/protocol.py}. Each packet starts with a fixed \textbf{56-byte} big-endian header packed via Python \texttt{struct} format \texttt{>4sIHHBBBBBBBBBBHIIIIIIII}, immediately followed by $2m$ bytes of big-endian \texttt{uint16} \texttt{frame\_ids} ($m = \texttt{actual\_frames} \in \{1,\dots,k\}$) specifying the exact presentation index $t$ of each byte lane inside the batch. Trailing payloads carry the serialized Quadtree $\Delta$-tree, optional \texttt{CALM} codebook and bitstream, and \texttt{ACTIVE} codebook and bitstream (or raw byte payload when \texttt{use\_huffman=False}).
+
+Every packet embeds a 32-bit CRC (\texttt{recon\_crc32}) computed over the concatenated reconstructed frames in the packet; the test harness additionally verifies an end-to-end display-order CRC after the client reorder buffer flushes all $N$ frames. Relative to the 52-byte sequential \texttt{DHVQ} header of~\cite{dchquad2026}, \texttt{DHVP} adds 4 fixed metadata bytes (\texttt{pass\_type}, \texttt{predictor\_id}, \texttt{stride}, \texttt{total\_clip\_frames}) plus $2m$ bytes for \texttt{frame\_ids} ($60$~B total at $W=16, k=2$). This $+8$~B/packet accounts precisely for the $0.002\times$ baseline difference at $d=1, W=16$ \texttt{huff\_qt\_dual} ($3.786\times$ here vs.\ $3.788\times$ in~\cite{dchquad2026}).
+
+% =========================================================================
+\section{Mathematical Formulation of the Nine Bit-Deterministic Predictors}
+\label{sec:predictors}
+
+Because encoder and decoder independently evaluate $P_t$ across potentially different hardware or software stacks (or separate network nodes), rounding discrepancy of even $\pm 1$ bit destroys lossless reconstruction and causes decoder mismatch. Every predictor in \texttt{codec/predictors.py} operates vectorized across all $S = H W_{\mathrm{px}} C$ subpixels in IEEE-754 binary64 (\texttt{float64}) arithmetic and applies the strict deterministic half-up quantization operator (avoiding ties-to-even banker's rounding ambiguity):
+\begin{equation}
+  Q(x) = \clipop\!\bigl(\lfloor x + 0.5 \rfloor,\, 0,\, 255\bigr) \in \{0, 1, \dots, 255\}.
+  \label{eq:quant}
+\end{equation}
+For any gap frame $t \in \mathcal{G}$, let $i \in \{0,\dots,M-2\}$ be the unique interval index such that $A_i < t < A_{i+1}$. Define the knot spacing $h_k = A_{k+1} - A_k > 0$, normalized local coordinate
+\begin{equation}
+  u = \frac{t - A_i}{h_i} \in (0, 1),
+  \label{eq:local_u}
+\end{equation}
+and piecewise secant slopes (evaluated independently per subpixel channel):
+\begin{equation}
+  \delta_k = \frac{F_{A_{k+1}} - F_{A_k}}{h_k}, \qquad k = 0, \dots, M-2.
+  \label{eq:secant}
+\end{equation}
+For brevity, we denote anchor intensities by $y_k = F_{A_k} \in \mathbb{R}^S$ and continuous pre-quantized predictions by $\tilde{P}_t$, so $P_t = Q(\tilde{P}_t)$. Table~\ref{tab:predictors} summarizes the nine predictors' IDs, stencils, continuity classes, lookahead indices $r(t)$, and SciPy cross-verification results.
+
+\subsection{Zero-Order Predictors}
+\paragraph{Previous-Anchor Hold (\texttt{prev\_hold}, ID 0, causal)}
+Repeats the immediately preceding anchor with zero future lookahead ($r(t) = i$):
+\begin{equation}
+  \tilde{P}_t = y_i.
+  \label{eq:prev_hold}
+\end{equation}
+
+\paragraph{Nearest Neighbor (\texttt{nearest}, ID 1)}
+Selects the temporally closest anchor ($r(t) = i+1$), breaking exact midpoints ($u = 0.5$, e.g.\ all gap frames when $d = 2$) deterministically toward the left anchor:
+\begin{equation}
+  \tilde{P}_t = \begin{cases}
+    y_i, & t - A_i \le A_{i+1} - t \;\; (u \le 0.5),\\
+    y_{i+1}, & u > 0.5.
+  \end{cases}
+  \label{eq:nearest}
+\end{equation}
+Consequently, for $d = 2$ (where every gap satisfies $u = 0.5$), \texttt{nearest} and \texttt{prev\_hold} emit bit-identical predictions, while \texttt{nearest} still holds an extra lookahead anchor ($r(t) = i+1$ vs.\ $i$) in general scheduling.
+
+\subsection{First-Order (Linear) Predictors}
+\paragraph{Piecewise Linear Interpolation (\texttt{linear}, ID 2, $C^0$)}
+Convex combination of the bracketing anchors ($r(t) = i+1$):
+\begin{equation}
+  \tilde{P}_t = (1 - u)\, y_i + u\, y_{i+1} = y_i + \delta_i (t - A_i).
+  \label{eq:linear}
+\end{equation}
+
+\paragraph{Causal Linear Extrapolation (\texttt{linear\_extrap}, ID 3, causal)}
+Projects the preceding interval's velocity forward without waiting for $A_{i+1}$ ($r(t) = i$):
+\begin{equation}
+  \tilde{P}_t = \begin{cases}
+    y_0, & i = 0,\\
+    y_i + \delta_{i-1} (t - A_i), & i \ge 1.
+  \end{cases}
+  \label{eq:linear_extrap}
+\end{equation}
+Because the extrapolation lever arm $(t - A_i)/h_{i-1} \in (0, 1)$ amplifies high-frequency noise and reverses phase across oscillatory motion, its output frequently exceeds $[0, 255]$ prior to clipping~\eqref{eq:quant}.
+
+\subsection{Cubic Hermite Basis and Local $C^1$ Splines}
+The three local interpolating cubic splines (\texttt{catmull\_rom}, \texttt{pchip}, \texttt{akima}) all evaluate the standard cubic Hermite polynomial on $u \in (0,1)$ using distinct tangent rules $m_i, m_{i+1}$:
+\begin{equation}
+  \begin{aligned}
+    \tilde{P}_t &= h_{00}(u)\, y_i + h_{10}(u)\, h_i m_i \\
+                &\quad + h_{01}(u)\, y_{i+1} + h_{11}(u)\, h_i m_{i+1},
+  \end{aligned}
+  \label{eq:hermite}
+\end{equation}
+with basis polynomials
+\begin{equation}
+  \begin{aligned}
+    h_{00}(u) &= 2u^3 - 3u^2 + 1, &\quad h_{10}(u) &= u^3 - 2u^2 + u,\\
+    h_{01}(u) &= -2u^3 + 3u^2,   &\quad h_{11}(u) &= u^3 - u^2.
+  \end{aligned}
+  \label{eq:hermite_basis}
+\end{equation}
+This construction enforces exact interpolation $\tilde{P}(A_k) = y_k$ and continuous first derivatives $\tilde{P}'(A_k) = m_k$ ($C^1$ global continuity).
+
+\paragraph{Cardinal Catmull--Rom Spline (\texttt{catmull\_rom}, ID 4, $C^1$)}
+Uses non-uniform centered secant slopes (reducing to classical tension $\tau = 0.5$ on uniform knots $h_k = d$) with one-sided boundary secants ($r(t) = \min(i+2, M-1)$):
+\begin{equation}
+  m_k = \begin{cases}
+    \delta_0, & k = 0,\\
+    \dfrac{y_{k+1} - y_{k-1}}{A_{k+1} - A_{k-1}}, & 1 \le k \le M-2,\\
+    \delta_{M-2}, & k = M-1.
+  \end{cases}
+  \label{eq:catmull_rom}
+\end{equation}
+
+\paragraph{Monotone PCHIP Spline (\texttt{pchip}, ID 5, $C^1$)}
+Implements the Fritsch--Carlson / Moler~\cite{fritsch1980,moler2004} monotone cubic Hermite interpolant, bit-identical to \texttt{scipy.interpolate.PchipInterpolator} ($r(t) = \min(i+2, M-1)$). At interior knots $1 \le k \le M-2$, set non-uniform weights $w_1 = 2h_k + h_{k-1}$ and $w_2 = h_k + 2h_{k-1}$:
+\begin{equation}
+  m_k = \begin{cases}
+    \dfrac{w_1 + w_2}{w_1 / \delta_{k-1} + w_2 / \delta_k}, & \delta_{k-1}\,\delta_k > 0,\\
+    0, & \delta_{k-1}\,\delta_k \le 0.
+  \end{cases}
+  \label{eq:pchip_int}
+\end{equation}
+At the left boundary $k=0$ (and symmetrically at $k=M-1$ swapping $(h_0, h_1, \delta_0, \delta_1) \leftrightarrow (h_{M-2}, h_{M-3}, \delta_{M-2}, \delta_{M-3})$), the shape-preserving one-sided three-point estimate is
+\begin{equation}
+  s_0 = \frac{(2h_0 + h_1)\delta_0 - h_0 \delta_1}{h_0 + h_1},
+  \label{eq:pchip_edge_raw}
+\end{equation}
+clamped via
+\begin{equation}
+  m_0 = \begin{cases}
+    0, & \mathrm{sgn}(s_0) \ne \mathrm{sgn}(\delta_0),\\
+    3\delta_0, & \mathrm{sgn}(\delta_0) \ne \mathrm{sgn}(\delta_1) \text{ and } |s_0| > 3|\delta_0|,\\
+    s_0, & \text{otherwise.}
+  \end{cases}
+  \label{eq:pchip_edge_clamp}
+\end{equation}
+
+\paragraph{Akima Spline (\texttt{akima}, ID 6, $C^1$)}
+Implements Akima's outlier-resistant local cubic spline~\cite{akima1970}, bit-identical to \texttt{scipy.interpolate.Akima1DInterpolator} ($r(t) = \min(i+3, M-1)$). Two virtual secant slopes are extrapolated on each side:
+\begin{equation}
+  \begin{aligned}
+    \delta_{-1} &= 2\delta_0 - \delta_1, &\quad \delta_{-2} &= 2\delta_{-1} - \delta_0,\\
+    \delta_{M-1} &= 2\delta_{M-2} - \delta_{M-3}, &\quad \delta_M &= 2\delta_{M-1} - \delta_{M-2}.
+  \end{aligned}
+  \label{eq:akima_pad}
+\end{equation}
+With forward and backward slope-variation weights $f_1 = |\delta_{k+1} - \delta_k|$ and $f_2 = |\delta_{k-1} - \delta_{k-2}|$, the tangent at knot $k \in \{0,\dots,M-1\}$ is
+\begin{equation}
+  m_k = \begin{cases}
+    \dfrac{f_1\,\delta_{k-1} + f_2\,\delta_k}{f_1 + f_2}, & f_1 + f_2 > 10^{-12},\\[6pt]
+    \tfrac{1}{2}(\delta_{k-1} + \delta_k), & f_1 + f_2 \le 10^{-12}.
+  \end{cases}
+  \label{eq:akima_slope}
+\end{equation}
+When an adjacent segment is flat ($\delta_{k-1} = \delta_{k-2} = 0$, so $f_2 = 0$), \eqref{eq:akima_slope} forces $m_k = \delta_{k-1} = 0$ regardless of a sharp jump in $\delta_k$, suppressing ringing across isolated flashes or scene cuts.
+
+\subsection{Global and Smoothing $C^2$ Splines}
+\paragraph{Global Natural Cubic Spline (\texttt{cubic\_natural}, ID 7, $C^2$)}
+Enforces continuous second derivatives $c_k = S''(A_k)$ across all $M$ anchors subject to natural boundary conditions $c_0 = c_{M-1} = 0$ ($r(t) = M-1$, requiring the \emph{entire} anchor sequence before emitting any gap frame). For interior knots $k = 1, \dots, M-2$:
+\begin{equation}
+  h_{k-1} c_{k-1} + 2(h_{k-1} + h_k) c_k + h_k c_{k+1} = 6(\delta_k - \delta_{k-1}).
+  \label{eq:nat_tridiag}
+\end{equation}
+Because $2(h_{k-1} + h_k) > h_{k-1} + h_k$ strictly, the $(M-2)\times(M-2)$ coefficient matrix is symmetric positive-definite and strictly diagonally dominant; hence the vectorized Thomas algorithm solves~\eqref{eq:nat_tridiag} across all $S$ subpixels simultaneously in $O(MS)$ time without pivoting. Given $\{c_k\}$, gap evaluation on $(A_i, A_{i+1})$ is
+\begin{equation}
+  \begin{aligned}
+    \tilde{P}_t &= \frac{c_i (A_{i+1}-t)^3 + c_{i+1}(t-A_i)^3}{6 h_i} \\
+                &\quad + \left(\frac{y_i}{h_i} - \frac{c_i h_i}{6}\right)(A_{i+1}-t) \\
+                &\quad + \left(\frac{y_{i+1}}{h_i} - \frac{c_{i+1} h_i}{6}\right)(t-A_i).
+  \end{aligned}
+  \label{eq:nat_eval}
+\end{equation}
+A collision-free two-entry cache keyed by $(M, \text{tuple}(\mathcal{A}))$ and exact byte equality $\text{tuple}(\text{anchor\_frames})$ avoids redundant tridiagonal solves across gap batches belonging to the same clip.
+
+\paragraph{Uniform Approximating Cubic B-Spline (\texttt{bspline\_cubic}, ID 8, $C^2$)}
+Convolves clamped four-anchor control points $(y_{i^-}, y_i, y_{i+1}, y_{i^+})$, where $i^- = \max(0, i-1)$ and $i^+ = \min(M-1, i+2)$, with the uniform cubic B-spline basis ($r(t) = \min(i+2, M-1)$):
+\begin{equation}
+  \begin{aligned}
+    \tilde{P}_t = \tfrac{1}{6}\Bigl[ &(1-u)^3\, y_{i^-} + (3u^3 - 6u^2 + 4)\, y_i \\
+                                    &+ (-3u^3 + 3u^2 + 3u + 1)\, y_{i+1} + u^3\, y_{i^+} \Bigr].
+  \end{aligned}
+  \label{eq:bspline}
+\end{equation}
+Notice that all four basis weights are non-negative and sum identically to $1$ for every $u \in [0,1]$ (convex-hull and variation-diminishing properties~\cite{deboor1978}). Unlike the seven interpolating predictors above, \eqref{eq:bspline} does not pass through $y_i$ ($\tilde{P}(A_i) = \frac{1}{6}(y_{i-1} + 4y_i + y_{i+1})$), attenuating independent temporal noise by variance factor $\sum_j B_j(u)^2 \le \frac{4}{9}$ while slightly low-pass blurring sharp temporal peaks.
+
+% =========================================================================
+\section{Theoretical Analysis and Formal Guarantees}
+\label{sec:theory}
+
+We now prove seven formal properties governing computational efficiency, bit-exactness, error propagation, reorder buffering, compression crossover, and monotonicity.
+
+\begin{lemma}[Exact Prefix-Stencil Invariance and Complexity]
+\label{lem:stencil}
+Let $p$ be any of the eight local predictors in Table~\ref{tab:predictors} with left/right knot offsets $(\ell_p, r_p)$, and consider a gap batch spanning intervals $[i_{\min}, i_{\max}]$. Define the sliced anchor window
+\begin{equation}
+  L = \max(0, i_{\min} - \ell_p), \qquad R = \min(M-1, i_{\max} + r_p).
+  \label{eq:slice_bounds}
+\end{equation}
+For every $t$ in the batch, evaluating $p$ on the sliced anchor tuple $(A_L, \dots, A_R)$ yields \emph{bit-identical} \texttt{uint8} output to evaluating $p$ on the full anchor sequence $(A_0, \dots, A_{M-1})$, reducing per-batch prediction time from $O(MS)$ to $O\bigl((i_{\max} - i_{\min} + \ell_p + r_p + 1) S\bigr) = O(kS)$. For \texttt{cubic\_natural}, exact invariance requires $(L, R) = (0, M-1)$ and $O(MS)$ preprocessing (amortized to $O(S)$ per query via caching).
+\end{lemma}
+
+\begin{proof}
+Inspection of~\eqref{eq:prev_hold}--\eqref{eq:akima_slope} and~\eqref{eq:bspline} shows that computing $\tilde{P}_t$ on interval $(A_i, A_{i+1})$ depends solely on anchor indices in $[\max(0, i - \ell_p), \min(M-1, i + r_p)]$: specifically $(\ell_p, r_p) = (0,0)$ for \texttt{prev\_hold}; $(0,1)$ for \texttt{nearest}, \texttt{linear}; $(1,0)$ for \texttt{linear\_extrap}; $(1,2)$ for \texttt{catmull\_rom}, \texttt{pchip}, \texttt{bspline\_cubic}; and $(2,3)$ for \texttt{akima}. Taking the special case of \texttt{akima} at $i_{\min} \ge 2$, both $m_i$ and $m_{i+1}$ depend only on interior secants $\delta_{i-2}, \dots, \delta_{i+2}$, which invoke strictly anchors $A_{i-2}, \dots, A_{i+3}$; when $i_{\min} < 2$, $L = 0$ includes the exact left boundary $A_0, A_1, A_2$, so virtual padding~\eqref{eq:akima_pad} receives identical inputs. Similarly, for \texttt{pchip}, interior formula~\eqref{eq:pchip_int} for $(m_i, m_{i+1})$ touches $\delta_{i-1}, \delta_i, \delta_{i+1}$ (anchors $A_{i-1}\dots A_{i+2}$), and boundary clamping~\eqref{eq:pchip_edge_clamp} triggers if and only if $L=0$ or $R=M-1$. Because identical \texttt{float64} operands enter in identical evaluation order, IEEE-754 arithmetic produces bit-identical results. Conversely, the inverse of the irreducible tridiagonal matrix in~\eqref{eq:nat_tridiag} is strictly dense ($A^{-1}_{pq} \ne 0$ for all $p,q$), so \texttt{cubic\_natural} depends globally on all $M$ anchors.
+\end{proof}
+
+\begin{theorem}[Deterministic Cross-Node Invertibility]
+\label{thm:lossless}
+When $\mathrm{tol} = 0$ and \texttt{drop\_gap = False}, for any predictor $p \in \{0,\dots,8\}$, stride $d \ge 1$, batch width $W \in \{8,16,32,64\}$, and $2\times 2$ codec combination, the decoded display sequence $\{\hat{F}_t\}_{t=0}^{N-1}$ satisfies $\hat{F}_t = F_t$ identically for all $t$ across arbitrary valid out-of-order TCP transmission schedules.
+\end{theorem}
+
+\begin{proof}
+By induction on the scheduler invariant:
+\emph{Base (anchors):} Each anchor batch transmits $\Delta A_j = (A_j - A_{j-1}) \bmod 256$ (with $A_{-1} \equiv 0$) via lossless Quadtree partition (\texttt{SKIP} emitted strictly when $\max |\Delta A_j| = 0$) and either exact raw bytes or Kraft-complete canonical Huffman codes~\cite{huffman1952,dchquad2026}. Since $(\mathbb{Z}/256\mathbb{Z}, +)$ is an abelian group, $\hat{A}_j = (\hat{A}_{j-1} + \Delta A_j) \bmod 256 = A_j$ for all $j \in \{0,\dots,M-1\}$.
+\emph{Inductive step (gaps):} By the scheduler condition, packet \texttt{PASS\_GAP\_RESIDUAL} containing gap frame $t$ is emitted only after all anchors $A_0, \dots, A_{r(t)}$ have been delivered over the reliable FIFO TCP stream. By Lemma~\ref{lem:stencil}, the decoder computes $\hat{P}_t = Q(\tilde{P}_t(\hat{A}_0, \dots, \hat{A}_{r(t)})) = Q(\tilde{P}_t(A_0, \dots, A_{r(t)})) = P_t$ bit-identically. Adding the losslessly decoded residual $R_t = (F_t - P_t) \bmod 256$ yields $\hat{F}_t = (P_t + R_t) \bmod 256 = F_t$. Finally, explicit \texttt{uint16 frame\_ids} index $\mathcal{B}[t] = \hat{F}_t$, producing exact display-order output.
+\end{proof}
+
+\begin{theorem}[Closed-Loop Zero-Drift Error Bound for $\mathrm{tol} > 0$]
+\label{thm:zero_drift}
+For any stride $d > 1$, tolerance $\mathrm{tol} \in \{1,\dots,127\}$, and predictor $p \in \{0,\dots,8\}$, enforcing $\mathrm{tol}_{\mathrm{anchor}} = 0$ on \texttt{PASS\_ANCHOR} and classifying a gap Quadtree leaf $b$ as \texttt{SKIP} iff
+\begin{equation}
+  \max_{(x,y) \in b} \max_{c} \max_{t \in \mathrm{batch}} |F_t(x,y,c) - P_t(x,y,c)|_{\mathrm{circ}} \le \mathrm{tol},
+  \label{eq:gap_skip_rule}
+\end{equation}
+where $|r|_{\mathrm{circ}} = \min(r \bmod 256, (-r) \bmod 256)$, guarantees globally:
+\begin{equation}
+  \hat{F}_{A_j} = F_{A_j}\;\;\forall j, \qquad
+  \|F_t - \hat{F}_t\|_\infty \le \mathrm{tol}\;\;\forall t \in \mathcal{G},
+  \label{eq:zero_drift_bound}
+\end{equation}
+with strictly \emph{zero} temporal error accumulation as $N \to \infty$.
+\end{theorem}
+
+\begin{proof}
+Because $\mathrm{tol}_{\mathrm{anchor}} = 0$, Theorem~\ref{thm:lossless} guarantees exact anchor recovery $\hat{F}_{A_j} = F_{A_j}$ for all $j$. Every predictor $p$ maps \emph{only} anchor frames $\{F_{A_j}\}$ to $P_t$; no gap frame $\hat{F}_t$ ($t \in \mathcal{G}$) ever enters the prediction of any subsequent anchor or gap frame. On every \texttt{ACTIVE} (or \texttt{CALM}) gap leaf, the exact residual $R_t$ is transmitted, yielding $|F_t - \hat{F}_t| = 0$. On every \texttt{SKIP} gap leaf, the decoder outputs $\hat{F}_t = P_t$, so $|F_t - \hat{F}_t| = |F_t - P_t|$. Note that for any $a, b \in [0, 255]$ with $|(a-b)\bmod 256|_{\mathrm{circ}} \le \mathrm{tol} \le 127$, wrap-around across $0/255$ is impossible whenever $|a - b| \le 127$; moreover, the encoder checks the true signed magnitude $|F_t - P_t|$ directly on gap residuals, ensuring $|F_t - \hat{F}_t| \le \mathrm{tol}$ universally without inter-interval drift.
+\end{proof}
+
+\begin{theorem}[Reorder-Buffer Occupancy and Clip-Span Bounds]
+\label{thm:buffer}
+For an $N$-frame clip batched at width $W = 8k$ with stride $d \ge 2$ and uniform anchor spacing ($N - 1$ divisible by $d$):
+\begin{enumerate}
+  \item \emph{Clip-span limit:} One full anchor batch spans exactly
+  \begin{equation}
+    \mathrm{span}(W, d) = (k - 1)\, d \quad \text{display frames.}
+    \label{eq:span}
+  \end{equation}
+  A full $k$-anchor batch fits strictly inside the clip iff $(k-1)d < N$ (equivalently $d \le \lfloor (N-1)/(k-1) \rfloor$ for $k > 1$).
+  \item \emph{Streaming drop-gap peak buffer:} Under immediate synthesis of ready dropped gap frames upon arrival of each anchor batch, a predictor with right stencil offset $r_p \ge 1$ holds peak client occupancy
+  \begin{equation}
+    \mathrm{Buf}_{\mathrm{drop}}(k, d, p) \le \min\bigl(N - 1,\; (k + r_p - 1)\, d\bigr),
+    \label{eq:buf_drop}
+  \end{equation}
+  achieving $\mathrm{Buf}_{\mathrm{drop}} = k \cdot d$ tightly for two-point interpolation ($r_p = 1$: \texttt{linear}, \texttt{nearest}), $(k+1)d$ upper bound for \texttt{catmull\_rom}/\texttt{pchip}/\texttt{bspline\_cubic} ($r_p = 2$), and $N - 1$ for global \texttt{cubic\_natural} ($r_p = M-1$). For causal predictors ($r_p = 0$), $\mathrm{Buf}_{\mathrm{drop}} \le k d - 1$.
+  \item \emph{Interleaved lossless peak buffer:} For local predictors in lossless mode, once the initial stencil anchors arrive, gap batches flush continuously between consecutive anchor batches, bounding memory by the sum of held anchors across the active stencil window plus at most one in-flight batch of $k$ gap frames ($\mathrm{Buf}_{\mathrm{ll}} = O(k + r_p)$ independent of large $d$ when $g \ge k$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1)~A full anchor batch holds $A_j, A_{j+1}, \dots, A_{j+k-1}$ spaced by $d$, whose index difference is $A_{j+k-1} - A_j = (k-1)d$. Fitting requires $A_{k-1} \le N - 1 < N$.
+(2)~Suppose at step $q$ the anchor batch $\{A_{qk}, \dots, A_{(q+1)k-1}\}$ arrives. For $r_p = 1$, immediately prior to flushing the newly completed intervals $[A_{qk-1}, A_{(q+1)k-1}]$, all $k$ anchor frames and $k(d-1)$ gap frames spanning width $kd$ become ready simultaneously before cursor $t_{\mathrm{next}}$ advances; thus the peak occupancy inside $\mathcal{B}$ equals $kd$ (capped at $N-1$ when the batch reaches $A_{M-1}$). For $r_p \ge 2$, the rightmost $r_p - 1$ intervals must wait one extra batch step until $A_{(q+1)k + r_p - 2}$ arrives, adding up to $(r_p - 1)d$ unflushable frames. For \texttt{cubic\_natural}, $t_{\mathrm{next}}$ stalls at $t = 1$ until $A_{M-1} = N-1$ arrives, buffering $N-1$ frames in $\mathcal{B}$ (all $87$ frames after $F_0$ for $N=88$).
+(3)~In interleaved lossless mode, gap frames are synthesized and stored only when their \texttt{PASS\_GAP\_RESIDUAL} packet arrives (not all $k(d-1)$ at once). Each packet adds at most $k$ sequential frames matching $t_{\mathrm{next}}$, which immediately flush out of $\mathcal{B}$. Only the future anchor frames spanning the current batch and lookahead stencil remain resident, yielding a bounded footprint nearly invariant in $d$ (empirically $2, 5, 8\text{--}11, 14\text{--}23$ frames for $W = 8, 16, 32, 64$ in Fig.~\ref{fig:ooo_batch}(C)).
+\end{proof}
+
+\begin{theorem}[Spline Approximation Order, Gibbs Ringing, and Lossless Entropy Crossover]
+\label{thm:entropy_cross}
+Let $f(t)$ represent a pixel intensity trajectory on $[0, N-1]$.
+\begin{enumerate}
+  \item \emph{Smooth regime ($f \in C^4$):} On an anchor interval of length $d$, the continuous truncation error satisfies
+  \begin{align}
+    |f(t) - \tilde{P}_t^{\mathrm{hold}}| &\le d\,\|f'\|_\infty, \label{eq:err_hold}\\
+    |f(t) - \tilde{P}_t^{\mathrm{lin}}|  &\le \frac{d^2}{8}\,\|f''\|_\infty, \label{eq:err_lin}\\
+    |f(t) - \tilde{P}_t^{\mathrm{cub}}|  &\le \frac{5\,d^4}{384}\,\|f^{(4)}\|_\infty \quad (\text{\texttt{cubic\_natural}}), \label{eq:err_cub}
+  \end{align}
+  with $O(d^3)$--$O(d^4)$ error for local cubic splines (\texttt{catmull\_rom}, \texttt{pchip}, \texttt{akima}).
+  \item \emph{Discontinuous regime ($C^0$ jump of height $\Delta F$):} Any linear high-order spline with unconstrained negative filter lobes (\texttt{catmull\_rom}, \texttt{cubic\_natural}) generates overshoot proportional to $\Omega(\Delta F)$ on adjacent flat intervals (specifically $\frac{1}{16}\Delta F$ at $u=0.5$ for uniform \texttt{catmull\_rom}), inflating the fraction of non-zero residual symbols across $2$--$M$ neighboring intervals.
+  \item \emph{Lossless entropy crossover condition:} Ignoring header/table overhead, out-of-order prediction at stride $d$ lowers total zero-order Shannon entropy below sequential $d=1$ differencing iff
+  \begin{equation}
+    \begin{aligned}
+      H_{\mathrm{comb}}(d) &\triangleq \frac{M}{N}\, H_0(\Delta A^{(d)})
+        + \frac{N - M}{N}\, H_0(R_{\mathrm{gap}}^{(d)}) \\
+      &\le H_0(\Delta F^{(1)}).
+    \end{aligned}
+    \label{eq:entropy_cross}
+  \end{equation}
+  For $d = 2$ ($M \approx N/2$), this requires the gap entropy savings to exceed the anchor-jump penalty:
+  \begin{equation}
+    H_0(\Delta F^{(1)}) - H_0(R_{\mathrm{gap}}^{(2)}) \;\ge\; H_0(\Delta A^{(2)}) - H_0(\Delta F^{(1)}).
+    \label{eq:d2_balance}
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Bounds~\eqref{eq:err_hold} and~\eqref{eq:err_lin} follow immediately from the mean-value theorem and linear Lagrange remainder; \eqref{eq:err_cub} is Hall's optimal $C^2$ cubic spline error bound~\cite{hall1968,deboor1978}. For the step signal $y_k = 0$ ($k \le i$) and $y_k = \Delta F$ ($k \ge i+1$) on uniform spacing $d$, \texttt{catmull\_rom}~\eqref{eq:catmull_rom} assigns $m_i = \Delta F / (2d)$ and $m_{i-1} = 0$; evaluating~\eqref{eq:hermite} at the midpoint $u = 0.5$ of the \emph{flat} preceding interval $(A_{i-1}, A_i)$ gives $h_{11}(0.5) = -\frac{1}{8}$, hence $\tilde{P} = -\frac{1}{8} d (\frac{\Delta F}{2d}) = -\frac{1}{16}\Delta F \ne 0$ (undershoot turning an exact-zero static pixel active!). For \texttt{cubic\_natural}, decaying alternating poles $(-2+\sqrt{3})^{|k-i|}$ spread ringing globally across all intervals (directly visible in Fig.~\ref{fig:aurora_dyn}(B) and Fig.~\ref{fig:breakdown_1d}(B)). Finally, since $\mathcal{A}$ and $\mathcal{G}$ partition $\{0,\dots,N-1\}$ with separate empirical distributions encoded by disjoint canonical codebooks, Shannon's source coding theorem yields combined bitrate $H_{\mathrm{comb}}(d)$ in~\eqref{eq:entropy_cross}, which rearranges to~\eqref{eq:d2_balance} when $M = N/2$.
+\end{proof}
+
+\begin{proposition}[Large-Stride Batch-Width Crossover ($16\text{b} \to 32\text{b}$)]
+\label{prop:bw_cross}
+In multi-frame byte-lane Huffman coding with stride $d$ and packet width $W = 8k$, the effective per-byte wire rate behaves as
+\begin{equation}
+  R_{\mathrm{wire}}(k, d) \approx H_{\mathrm{sym}}(k, d) + \frac{C_{\mathrm{hdr}}(k) + C_{\mathrm{tbl}}(k, d) + C_{\mathrm{qt}}(k, d)}{k S},
+  \label{eq:wire_model}
+\end{equation}
+where $H_{\mathrm{sym}}(k, d) \ge 1/k$~b/B is the per-byte Huffman payload rate and $C_{\mathrm{hdr}}(k) = 8(56 + 2k)$~bits is the per-packet \texttt{DHVP} header overhead. As $d$ increases past $d_{\mathrm{cross}}$:
+\begin{enumerate}
+  \item The fraction of zero-valued residual bytes in both $\Delta A^{(d)}$ and $R_{\mathrm{gap}}^{(d)}$ falls toward moderate/high entropy, eroding the advantage of fine-grained $k=2$ Quadtree \texttt{SKIP} blocks (which shrink under temporal decorrelation);
+  \item Simultaneously, the $k$-tuple \emph{gap} batches bundle $k$ \emph{adjacent} gap frames ($t, t+1, \dots, t+k-1$) sharing correlated prediction error profiles inside the same macro-interval $(A_i, A_{i+1})$, allowing $W=32$ ($k=4$) to exploit residual correlation across adjacent error frames and amortize adaptive codebook rebuilds + \texttt{DHVP} headers across twice as many frames as $W=16$.
+\end{enumerate}
+Consequently, $R_{\mathrm{wire}}(4, d) < R_{\mathrm{wire}}(2, d)$ emerges above a finite stride $d_{\mathrm{cross}}$, occurring earlier without Quadtree (\texttt{huff\_flat}: $d_{\mathrm{cross}} = 4$) than with Quadtree (\texttt{huff\_qt\_dual}: $d_{\mathrm{cross}} = 6$).
+\end{proposition}
+
+\begin{proof}[Analytical justification]
+At $d=1, 2$, high spatial sparsity allows 16-bit \texttt{huff\_qt\_dual} to retain tighter $2$-frame motion trails than 32-bit~\cite{dchquad2026}, keeping $H_{\mathrm{sym}}(2,d)$ and $C_{\mathrm{tbl}}(2,d)/(2S)$ lower than for $k=4$. As $d$ grows ($d \ge 4$), $\frac{N-M}{N} = \frac{d-1}{d} \to 1$ shifts wire weight onto gap batches, where consecutive gap frames share systematic interpolation bias (e.g.\ unmodeled wave displacement in the center of $(A_i, A_{i+1})$). Under singleton escaping, 32-bit encodes correlated 4-byte error runs efficiently without suffering unbounded 64-bit codebook explosion, while halving the packet count ($C_{\mathrm{hdr}}/kS$ drops from $60/(2S)$ to $64/(4S)$ bytes/subpixel). Removing the Quadtree (\texttt{huff\_flat}) eliminates 16-bit's motion-trail \texttt{SKIP} advantage, shifting $d_{\mathrm{cross}}$ downward from $6$ to $4$ (confirmed in Table~\ref{tab:batch_stride}).
+\end{proof}
+
+\begin{corollary}[PCHIP Monotonicity and Zero-Overshoot Guarantee]
+\label{cor:pchip_mono}
+On any anchor interval $(A_i, A_{i+1})$ with $\delta_i \ge 0$ (resp.\ $\delta_i \le 0$), the PCHIP tangent assignment~\eqref{eq:pchip_int}--\eqref{eq:pchip_edge_clamp} satisfies $0 \le m_i, m_{i+1} \le 3\delta_i$ (resp.\ $3\delta_i \le m_i, m_{i+1} \le 0$), ensuring $\tilde{P}_t^{\mathrm{pchip}}$ is monotonically non-decreasing (resp.\ non-increasing) on $[A_i, A_{i+1}]$ and strictly bounded inside $[\min(y_i, y_{i+1}), \max(y_i, y_{i+1})]$. In particular, across a flat-to-step transition ($y_{i-1} = y_i \ne y_{i+1}$), $m_i = 0$ identically, yielding zero pre-ringing.
+\end{corollary}
+
+\begin{proof}
+Write $\alpha_i = m_i / \delta_i$ and $\beta_i = m_{i+1} / \delta_i$ when $\delta_i \ne 0$. By~\eqref{eq:pchip_int}, if $\delta_{i-1}\delta_i \le 0$ then $\alpha_i = 0$. If $\delta_{i-1}\delta_i > 0$, since $w_1 = 2h_i + h_{i-1} > 0$, $w_2 = h_i + 2h_{i-1} > 0$, and $w_1 / \delta_{i-1}$ has the same sign as $\delta_i$,
+\begin{equation}
+  \begin{aligned}
+    0 < \alpha_i &= \frac{w_1 + w_2}{w_1 (\delta_i / \delta_{i-1}) + w_2} \\
+                 &< \frac{w_1 + w_2}{w_2} = \frac{3(h_i + h_{i-1})}{h_i + 2h_{i-1}} < 3.
+  \end{aligned}
+  \label{eq:pchip_alpha}
+\end{equation}
+Symmetrically $0 \le \beta_i < 3$ at interior knots, and boundary clamping~\eqref{eq:pchip_edge_clamp} enforces $0 \le \alpha_0, \beta_{M-2} \le 3$. Thus $(\alpha_i, \beta_i) \in [0, 3]^2$, which lies inside the Fritsch--Carlson sufficiency box for cubic Hermite monotonicity~\cite{fritsch1980}. Consequently $\tilde{P}'_t$ never reverses sign on $(A_i, A_{i+1})$, guaranteeing zero overshoot and zero pre-ringing on flat intervals adjacent to step edges (and zero clipping to $[0,255]$).
+\end{proof}
+
+% =========================================================================
+\section{Experimental Methodology and Verification}
+\label{sec:method}
+
+\subsection{Benchmark Corpus}
+To ensure strict longitudinal comparability across Papers~I--IV~\cite{dch2026,dchbatch2026,dchquad2026}, we evaluate the identical six-video benchmark corpus at resolution $128 \times 96 \times 3$ RGB ($S = 36{,}864$~B/frame), $N = 88$ frames per clip ($528$ frames total, $19{,}464{,}192$~B $= 18.5625$~MiB raw; $264$ natural frames $= 9.28125$~MiB raw), detailed in Table~\ref{tab:corpus}:
+\begin{itemize}
+  \item \textbf{Three natural clips (\texttt{.dhclip}):} \emph{Aurora} (\texttt{01\_nordlys\_fjord.dhclip}, $H_0^{(1)} = 3.680$~b/B, smooth undulating aurora over water), \emph{Waterfall} (\texttt{02\_fossefall\_skog.dhclip}, $H_0^{(1)} = 3.572$~b/B, stationary forest flanking cascading water), and \emph{Sunset} (\texttt{03\_solnedgang\_hav.dhclip}, $H_0^{(1)} = 3.630$~b/B, fast oscillatory ocean wave glint, flying bird flock, and lightning flash at $t = 54$).
+  \item \textbf{Three synthetic clips (procedural generator):} \emph{Dynamic} ($H_0^{(1)} = 1.010$~b/B, sharp-edged sprites with hard full-frame scene cuts at $t=30, 60$ and equalizer bars at $t \ge 60$), \emph{Calm} ($H_0^{(1)} = 0.418$~b/B, slow flat-shaded sphere over static gradient), and \emph{Stress} ($H_0^{(1)} = 3.768$~b/B, dense high-frequency synthetic texture turbulence).
+\end{itemize}
+Notice a subtle distinction in Table~\ref{tab:dmax}: $H_0(\Delta F^{(1)})$ reported as \texttt{d1\_seq\_delta\_h0} ($3.680, 3.572, 3.630$~b/B) covers inter-frame deltas $t=1\dots 87$, whereas \texttt{d1\_combined\_h0\_bpb} ($3.716, 3.611, 3.669$~b/B) includes the full intra-coded first frame $F_0$ so that $H_{\mathrm{comb}}(d)$ in~\eqref{eq:entropy_cross} compares all 88 frames on equal footing.
+
+\subsection{Experimental Sub-Suites and Run Accounting}
+All experiments were executed via \texttt{run\_experiments.py} on Windows~11 (\texttt{10.0.26300-SP0}), Python~3.13.14, NumPy~2.4.3, and SciPy~1.17.1 over real loopback TCP sockets (\texttt{127.0.0.1}, \texttt{TCP\_NODELAY} enabled, ephemeral port~0 \emph{without} \texttt{SO\_REUSEADDR}, clean EOF wakeup and thread join on teardown). Quadtree parameters are held fixed at $b_{\min} = 4$, root tile $32 \times 32$, $\tau_{\mathrm{calm}} = 2$, adaptive stability threshold $0.35$, and singleton escaping enabled (\texttt{escape\_singletons=True}).
+
+The complete suite runs in \textbf{2,132.4~s} across seven parts (Table~\ref{tab:corpus}):
+\begin{itemize}
+  \item \textbf{Part~A (\texttt{part\_a\_curves}, 540 evaluations):} Vectorized prediction-only curves ($9$ predictors $\times$ $10$ strides $d \in \{2,3,4,6,8,10,12,16,20,24\}$ $\times$ $6$ videos), computing gap-PSNR, all-frame PSNR, MAE, RMSE, zero-residual share, within-$\pm 2$ share, combined $H_0(d)$, and $d_{\max}$ under all five thresholds.
+  \item \textbf{Part~B (\texttt{part\_b\_factorial}, 270 TCP rows):} Full lossless $2\times 2$ codec factorial ($5$ combinations $\times$ $9$ predictors $\times$ $6$ videos at $d=2, W=16$).
+  \item \textbf{Part~C (\texttt{part\_c\_batch\_stride}, 672 TCP rows):} Lossless batch-width $\times$ stride sweep ($4$ codec combinations $\times$ $7$ strides $d \in \{1,2,4,6,8,12,16\}$ $\times$ $4$ widths $W \in \{8,16,32,64\}$ $\times$ $6$ videos, \texttt{linear}).
+  \item \textbf{Part~C2 (\texttt{part\_c2\_pred\_bitwidth}, 336 TCP rows):} Lossless predictor $\times$ bit-width interaction ($7$ predictors: \texttt{nearest}, \texttt{linear}, \texttt{linear\_extrap}, \texttt{catmull\_rom}, \texttt{pchip}, \texttt{cubic\_natural}, \texttt{bspline\_cubic} $\times$ $d \in \{2,4\}$ $\times$ $4$ widths $\times$ $6$ videos, \texttt{huff\_qt\_dual}). Of these 336 rows, 252 are fresh live TCP runs and 84 are exact deduplicated copies of identical deterministic configurations from Parts~B and~C.
+  \item \textbf{Part~D (\texttt{part\_d\_drop\_gap}, 930 TCP rows):} Lossy drop-gap (\texttt{gap\_wire\_bytes = 0}) combining \texttt{drop\_gap\_matrix} (768 runs: $8$ strides $d \in \{2,3,4,6,8,12,16,24\}$ $\times$ $4$ widths $\times$ $4$ codecs $\times$ $6$ videos, \texttt{linear}) and \texttt{drop\_gap\_pred9} (162 runs: $9$ predictors $\times$ $d \in \{2,4,8\}$ $\times$ $6$ videos at $16$-bit \texttt{huff\_qt\_dual}). Note that 18 \texttt{linear} rows ($d \in \{2,4,8\}$, 16-bit, \texttt{huff\_qt\_dual}) were executed independently in both sub-sweeps (912 unique configurations in Part~D); all aggregate tables deduplicate by \texttt{preset}.
+  \item \textbf{Part~E (\texttt{part\_e\_tol2}, 156 TCP rows):} Closed-loop near-lossless $\mathrm{tol}=\pm 2$ ($16$-bit, \texttt{raw\_qt} vs.\ \texttt{huff\_qt\_skip}, $d \in \{1,2,4,8\}$, predictors \texttt{linear}, \texttt{pchip}, \texttt{bspline\_cubic}, \texttt{nearest}, 6 videos).
+  \item \textbf{Part~F (\texttt{tail\_check\_90}, 4 TCP rows):} Non-divisible 90-frame partial-tail integrity test (\emph{Sunset}, $d=4$, 24 anchors + 66 gaps, \texttt{pchip}, \texttt{huff\_qt\_dual}, $8/16/32/64$~bit).
+\end{itemize}
+In total, \texttt{experiment\_results.json} contains \textbf{2,368} TCP table rows representing \textbf{2,284} actual live TCP executions ($2{,}368 - 84$) and \textbf{2,242} distinct parameter tuples ($2{,}284 - 24_{\mathrm{B}\cap\mathrm{C}} - 18_{\mathrm{D}}$), plus \textbf{540} Part~A curves. For multi-video compression ratios, we report \emph{byte-weighted} corpus ratios $\sum \mathrm{raw} / \sum \mathrm{wire}$ (harmonic mean of per-clip ratios); where figures plot arithmetic means across the three natural clips (Part~E), both figures are explicitly reported in Table~\ref{tab:tol2_tail}.
+
+\subsection{Automated Unit, SciPy Equivalence, and Integrity Checks}
+Before running the benchmark, our test suite (\texttt{test\_prediction\_codec.py}) passed all six checks (exit code~0):
+\begin{enumerate}
+  \item Exact 56-byte \texttt{DHVP} header plus $2m$-byte \texttt{frame\_ids} packet serialization round-trip.
+  \item Cross-verification of \texttt{cubic\_natural}, \texttt{pchip}, and \texttt{akima} against \texttt{scipy.interpolate} (\texttt{CubicSpline} with natural boundaries, \texttt{PchipInterpolator}, and \texttt{Akima1DInterpolator}), yielding \textbf{$\max|\Delta| = 0$} on both uniform grids and the uneven pinned tail grid $[0,4,8,12,16,20,24,25]$.
+  \item Exact prefix-stencil invariance (Lemma~\ref{lem:stencil}) for all eight local predictors on truncated prefix arrays $A[0\dots r(t)]$.
+  \item 100\% lossless live TCP reconstruction across all 9 predictors and all 24 $\text{codec} \times \text{bit-width}$ combinations on odd clip length $N = 25$.
+  \item Extreme stride handling ($d = 1, 16, 24$) including automatic detection of $\mathrm{span}(W,d) \ge N$.
+  \item Closed-loop $\mathrm{tol} \in \{2,4\}$ validation ($\|F_t - \hat{F}_t\|_\infty \le \mathrm{tol}$, lossless anchors), drop-gap validation ($0$ gap wire bytes), and PPM error heatmap output.
+\end{enumerate}
+During development, unit tests uncovered and resolved a subtle decoder mismatch where 8-bit singleton-escape packets omitted the \texttt{escape\_singletons} constructor flag (causing a Kraft-inequality exception, fixed across all four decoder paths plus the 128-byte dense/sparse header guard). Across all 2,368 benchmark TCP rows, \textbf{0 CRC32 errors} occurred, all 1,282 lossless rows achieved bit-exact reconstruction, all 930 drop-gap rows carried 0 gap wire bytes, and all 156 $\mathrm{tol}=\pm 2$ rows satisfied $\max |F_t - \hat{F}_t| = 2$.
+
+% =========================================================================
+\section{Experimental Results and Quantitative Analysis}
+\label{sec:results}
+
+\subsection{Maximum Safe Stride $d_{\max}$ and Decay Curves (Part~A)}
+Table~\ref{tab:dmax} and Fig.~\ref{fig:dmax} present all 540 prediction curves answering \textbf{Q5}. Three structural regimes emerge immediately:
+\begin{itemize}
+  \item \textbf{Slow continuous natural motion (\emph{Aurora}):} Local and global cubic splines maintain gap-PSNR $> 39.2$~dB at $d=2$ (\texttt{akima} $39.37$, \texttt{catmull\_rom} $39.34$, \texttt{pchip} $39.29$, \texttt{cubic\_natural} $39.24$~dB) and $> 34.5$~dB at $d=4$ (\texttt{cubic\_natural} reaches $35.85$~dB). Thus $d_{\max}(\ge 35\,\text{dB}) = 4$ for \texttt{catmull\_rom}/\texttt{cubic\_natural}, $d_{\max}(\ge 30\,\text{dB}) = 6$ for all five interpolating splines + \texttt{linear}, $d_{\max}(\ge 25\,\text{dB}) = 16$, and combined lossless entropy beats $d=1$ ($3.716$~b/B) all the way up to \textbf{$d_{\max}(H_0) = 4$} ($3.159$~b/B at $d=2$ for \texttt{cubic\_natural}, $-15.0\%$ entropy).
+  \item \textbf{Mixed static + turbulent natural scene (\emph{Waterfall}):} Because the pouring water introduces broadband frame-to-frame texture while surrounding trees are calm, gap-PSNR starts near $34.4$~dB at $d=2$ (\texttt{pchip} $34.43$~dB) and crosses $30$~dB smoothly between $d=4$ ($31.7$~dB) and $d=6$, giving $d_{\max}(\ge 30\,\text{dB}) = 4$, $d_{\max}(\ge 25\,\text{dB}) = 24$, and \textbf{$d_{\max}(H_0) = 4$}.
+  \item \textbf{Fast oscillatory natural scene (\emph{Sunset}):} Rapid wave shimmer and small flying birds sharply tighten the horizon: \emph{only} shape-preserving \textbf{\texttt{pchip} ($30.50$~dB)} and \textbf{\texttt{akima} ($30.03$~dB)} remain above $30$~dB at $d=2$ ($d_{\max} = 2$); \texttt{catmull\_rom} ($29.89$~dB), \texttt{linear} ($29.78$~dB), and \texttt{cubic\_natural} ($29.58$~dB) fall slightly below $30$~dB. Combined entropy beats $d=1$ ($3.669$~b/B) solely at \textbf{$d = 2$} (Fig.~\ref{fig:dmax}(B); \texttt{akima} $3.460$, \texttt{pchip} $3.465$, \texttt{catmull\_rom} $3.502$~b/B) before surging past $4.5$~b/B at $d \ge 6$.
+  \item \textbf{Sharp synthetic clips (\emph{Dynamic}, \emph{Calm}, \emph{Stress}):} Zero-motion temporal interpolation cannot track crisp object translation exceeding 1--2~pixels without double edges; consequently $d_{\max}(\ge 30\,\text{dB}) = d_{\max}(H_0) = 1$ for \emph{every} predictor. Best $d=2$ gap-PSNRs are $26.37$~dB on \emph{Calm} (\texttt{linear}, $d_{\max}(25\,\text{dB}) = 3$), $19.59$~dB on \emph{Dynamic} (\texttt{bspline\_cubic}), and $18.50$~dB on \emph{Stress} (\texttt{akima}).
+\end{itemize}
+No clip achieved $d_{\max}(\ge 40\,\text{dB}) > 1$ purely on uncoded gap frames. Averaged across the three natural clips (Fig.~\ref{fig:dmax}(A)), mean gap-PSNR at $d = 2 / 4 / 8 / 16$ drops from $34.74 / 30.65 / 25.57 / 23.92$~dB (\texttt{pchip}) and $34.31 / 31.14 / 24.91 / 23.71$~dB (\texttt{cubic\_natural}) down to $29.80 / 27.64 / 24.67 / 22.24$~dB (\texttt{nearest}), $29.80 / 25.37 / 22.27 / 20.73$~dB (\texttt{prev\_hold}), and \textbf{$29.35 / 23.64 / 20.41 / 19.34$~dB (\texttt{linear\_extrap})}---demonstrating mathematically why causal velocity extrapolation diverges fastest when anchor intervals grow beyond one motion period. Notice also that for large $d \ge 8$ on natural video, \texttt{linear} ($25.75$~dB at $d=8$, $24.13$~dB at $d=16$) and smoothing \texttt{bspline\_cubic} ($25.64 / 24.05$~dB) overtake higher-order interpolating splines (\texttt{cubic\_natural} $24.91 / 23.71$~dB), because once anchor spacing exceeds the Nyquist sampling interval of local wave motion, cubic tangents fit aliased phase reversals.
+
+\subsection{$2\times 2$ Codec Factorial Analysis (Part~B, \textbf{Q3})}
+Table~\ref{tab:factorial} and Fig.~\ref{fig:factorial} isolate every cell of the $\mathrm{Huffman} \times \mathrm{Quadtree}$ matrix across all nine predictors at $d=2$, $W=16$, 100\% lossless (270 live TCP runs). Averaged across the nine predictors over the full $18.5625$~MiB corpus:
+\begin{itemize}
+  \item \textbf{Baseline (\texttt{raw\_flat}, Off/Off):} $0.999\times$ ($18.578$~MiB; $0.015$~MiB of 60-byte \texttt{DHVP} headers).
+  \item \textbf{Main effect of Quadtree alone (\texttt{raw\_qt}, Off/On):} $1.307\times$ ($14.219$~MiB, range $1.206\times$--\,$1.378\times$), cutting wire traffic by \textbf{$-23.5\%$} with zero entropy coding solely by dropping all-zero $4\times 4 \dots 32\times 32$ leaves. Remarkably, \texttt{prev\_hold} and \texttt{nearest} \emph{win} \texttt{raw\_qt} ($1.378\times$, $13.473$~MiB) while \texttt{cubic\_natural} ranks \emph{last} ($1.206\times$, $15.388$~MiB), because exact-zero block survival is destroyed by $\pm 1$ spline rounding ripples (Theorem~\ref{thm:entropy_cross}).
+  \item \textbf{Main effect of Huffman alone (\texttt{huff\_flat}, On/Off):} $3.010\times$ ($6.180$~MiB, range $2.819\times$--\,$3.203\times$), cutting wire traffic by \textbf{$-66.7\%$}. Here Huffman converts small $\pm 1$--$3$ spline residuals into short 1--3~bit codewords, inverting the predictor ranking from \texttt{nearest} ($2.895\times$) to \textbf{\texttt{pchip} ($3.203\times$)} and \textbf{\texttt{akima} ($3.193\times$)}.
+  \item \textbf{Synergy (\texttt{huff\_qt\_skip} \& \texttt{huff\_qt\_dual}, On/On):} Adding two-class \texttt{SKIP} lowers mean wire volume further from $6.180$ to $5.868$~MiB ($3.170\times$, $-5.0\%$), and separating disjoint \texttt{CALM}/\texttt{ACTIVE} codebooks (\texttt{huff\_qt\_dual}) reaches $5.676$~MiB ($3.278\times$, $-8.2\%$ vs.\ \texttt{huff\_flat}, $-60.1\%$ vs.\ \texttt{raw\_qt}, $-69.4\%$ vs.\ \texttt{raw\_flat}). Overall corpus winner at $d=2$ is \textbf{\texttt{pchip} + \texttt{huff\_qt\_dual} at $3.494\times$ ($5.312$~MiB)}, followed closely by \texttt{akima} ($3.481\times$, $5.333$~MiB) and \texttt{linear} ($3.430\times$, $5.412$~MiB).
+\end{itemize}
+Wire-byte anatomy for \texttt{pchip} ($d=2, 16$-bit, \texttt{huff\_qt\_dual}, Fig.~\ref{fig:heatmap_fps}(B)) confirms strong prediction payoff: the $45$ anchor frames per clip consume $3.392$~MiB (\texttt{PASS\_ANCHOR}), whereas the $43$ predicted gap frames consume only \textbf{$1.920$~MiB (\texttt{PASS\_GAP\_RESIDUAL})---43.4\% fewer bytes than the anchor stream!} Combined protocol, Quadtree $\Delta$-tree, and Huffman codebook overhead totals just $0.183$~MiB ($0.015 + 0.021 + 0.147$~MiB $= 3.45\%$ of wire).
+
+\subsection{Lossless Victory of Cubic Splines on Natural Video vs.\ Synthetic Ringing (\textbf{Q1, Q2})}
+Table~\ref{tab:per_video}, Fig.~\ref{fig:factorial}(B), and Fig.~\ref{fig:heatmap_fps}(A) answer \textbf{Q1} and \textbf{Q2} decisively:
+\begin{itemize}
+  \item \textbf{Natural video ($264$ frames, $9.28125$~MiB, 16-bit \texttt{huff\_qt\_dual}):} Sequential $d=1$ achieves $2.691\times$. Three out-of-order $d=2$ cubic splines \emph{strictly beat} $d=1$ losslessly over live TCP: \textbf{\texttt{catmull\_rom} ($2.718\times$, $3{,}580{,}520$~B, $\mathrm{buf}=5\text{f} = 0.33$~s)}, \textbf{\texttt{cubic\_natural} ($2.713\times$, $3{,}586{,}892$~B, $\mathrm{buf}=46\text{f} = 3.07$~s)}, and \textbf{\texttt{akima} ($2.707\times$, $3{,}595{,}425$~B, $\mathrm{buf}=7\text{f} = 0.47$~s)}, with \texttt{pchip} virtually tied ($2.686\times$, $5\text{f}$). Per clip, \emph{Aurora} gains up to \textbf{$+6.1\%$} (\texttt{cubic\_natural} $2.736\times$, \texttt{catmull\_rom} $2.717\times$ vs.\ $2.579\times$ at $d=1$) and \emph{Waterfall} gains \textbf{$+0.9\%$} (\texttt{catmull\_rom} $2.927\times$ vs.\ $2.901\times$). On \emph{Sunset}, although $H_{\mathrm{comb}}(2) < H_0(1)$ ($3.46$ vs.\ $3.67$~b/B), dual-stream Huffman codebook duplication pulls $d=2$ slightly under $d=1$ ($2.539\times$ vs.\ $2.614\times$, $-2.9\%$).
+  \item \textbf{Why splines lose on synthetic clips:} Fig.~\ref{fig:aurora_dyn} provides direct visual proof of Theorem~\ref{thm:entropy_cross}. On smooth \emph{Aurora} ($t=22, d=4$), \texttt{cubic\_natural} raises PSNR by \textbf{$+7.2$~dB} over \texttt{nearest} ($36.6$ vs.\ $29.4$~dB), lifting exact-zero residual pixels from $31\%$ to $57\%$ and slashing $H_0$ from $4.27$ to $2.43$~b/B. On sharp \emph{Dynamic} ($t=22, d=4$), \texttt{cubic\_natural} introduces alternating cyan/green Gibbs ghost halos outside the moving sphere, collapsing exact-zero pixels from \textbf{$90\%$ (\texttt{nearest}) down to $28\%$} and exploding $H_0$ from $0.85$ to $4.19$~b/B! Consequently, on \emph{Dynamic} and \emph{Calm} at $d=2$, \texttt{prev\_hold}/\texttt{nearest} attain $10.00\times$ and $14.42\times$, whereas \texttt{cubic\_natural} drops to $4.80\times$ ($-60.0\%$ vs.\ $d=1$) and $7.01\times$ ($-63.8\%$). Monotone \texttt{pchip} eliminates overshoot entirely ($82\%$ zeros, $1.54$~b/B in Fig.~\ref{fig:aurora_dyn}(B)), earning the top corpus-wide lossless score ($3.494\times$) across heterogeneous content.
+\end{itemize}
+
+\subsection{Out-of-Order Batch Width ($8/16/32/64$~bit) $\times$ Stride $d$ (Parts~C \& C2, \textbf{Q4})}
+Tables~\ref{tab:batch_stride} and~\ref{tab:c2_natural} and Fig.~\ref{fig:ooo_batch} verify Proposition~\ref{prop:bw_cross} and Theorem~\ref{thm:buffer}:
+\begin{itemize}
+  \item \textbf{Large-stride $16\text{b} \to 32\text{b}$ crossover:} On the full lossless corpus with \texttt{linear} and \texttt{huff\_qt\_dual}, 16-bit leads at $d = 1$ ($3.786\times$), $d = 2$ ($3.430\times$), and $d = 4$ ($3.063\times$). At \textbf{$d = 6$}, \textbf{32-bit overtakes 16-bit} ($2.891\times$ vs.\ $2.876\times$), widening its lead at $d = 8$ ($2.723\times$ vs.\ $2.663\times$), $d = 12$ ($2.670\times$ vs.\ $2.505\times$), and $d = 16$ ($2.519\times$ vs.\ $2.336\times$, $+7.8\%$). Without Quadtree (\texttt{huff\_flat}), 16-bit loses its tighter motion-trail \texttt{SKIP} advantage and 32-bit overtakes even earlier at \textbf{$d = 4$} ($2.888\times$ vs.\ $2.833\times$). Conversely, under pure \texttt{raw\_qt} (no Huffman), 8-bit wins uniformly across every stride ($1.589\times$ at $d=1$ down to $1.089\times$ at $d=16$) because wider batches only enlarge swept motion trails without gaining Huffman sub-1-b/B coding.
+  \item \textbf{Clip-span overflow at 64-bit, $d = 16$:} By~\eqref{eq:span}, $\mathrm{span}(64, 16) = 7 \times 16 = 112 \ge 88 = N$ (flagged with \texttt{stride\_fits\_clip = False} and marked with \textsf{X} in Fig.~\ref{fig:ooo_batch}(A)). The clip contains only 7 anchors ($[0,16,32,48,64,80,87]$), so every anchor collapses into a single padded 64-bit batch spanning the entire video.
+  \item \textbf{Natural-video splines across all four widths (Part~C2, Table~\ref{tab:c2_natural}):} At 8-bit, $d=2$ \texttt{catmull\_rom} reaches \textbf{$2.607\times$ ($+6.2\%$ vs.\ $d=1$'s $2.454\times$)} because 8-bit codebooks are tiny ($\le 256$ symbols), so splitting anchors and gaps imposes minimal table overhead. At 16-bit, \texttt{catmull\_rom} ($2.718\times$) and \texttt{cubic\_natural} ($2.713\times$) beat $d=1$ ($2.691\times$). At 32-bit, dual-table overhead on a larger alphabet leaves $d=4$ \texttt{cubic\_natural} just $1.3\%$ shy of $d=1$ ($2.447\times$ vs.\ $2.479\times$). At 64-bit, both $d=2$ ($1.925\times$, $+5.4\%$) and \textbf{$d=4$ \texttt{cubic\_natural} ($1.947\times$, $+6.6\%$ vs.\ $1.826\times$)} strongly beat $d=1$ because fewer distinct 64-bit singleton words appear inside tightly predicted gap batches!
+  \item \textbf{Interleaved vs.\ drop-gap reorder buffer (Fig.~\ref{fig:ooo_batch}(C) \& Fig.~\ref{fig:schedule_pareto}(A)):} In interleaved lossless mode with \texttt{linear}, peak buffer stays remarkably flat across $d=2\dots 16$: $2$~f (8b), $5$~f (16b), $8$--$11$~f (32b), and $14$--$23$~f (64b). In streaming drop-gap mode, peak buffer scales linearly as $\mathrm{Buf}_{\mathrm{drop}} = k \cdot d$ (e.g.\ $4, 6, 8, 12, 16, 24, 32, 48$~f for 16-bit $d = 2\dots 24$), capped at $48$~f for 32-bit $d=16$ (first 4-anchor batch $[0,16,32,48]$ flushes 48 frames) and $87$~f for 64-bit $d \ge 16$ and global \texttt{cubic\_natural}.
+\end{itemize}
+
+\subsection{Lossy Drop-Gap Rate--Distortion and $9.7\times$ Buffer Saving (Part~D, \textbf{Q6})}
+Table~\ref{tab:drop_gap}, Fig.~\ref{fig:schedule_pareto}(B), and Fig.~\ref{fig:drop_tol2}(A)--(B) quantify pure prediction coding with \emph{zero} gap residual bytes (\texttt{gap\_wire\_bytes = 0} across all 930 runs):
+\begin{itemize}
+  \item \textbf{Corpus compression scaling ($16$-bit, \texttt{linear}, \texttt{huff\_qt\_dual}):} Drops total wire volume from $18.5625$~MiB to $3.392$~MiB ($5.473\times$, $37.40$~dB natural mean) at $d=2$, $2.225$~MiB ($8.341\times$, $31.69$~dB) at $d=4$, $1.361$~MiB ($13.638\times$, $26.39$~dB) at $d=8$, $0.915$~MiB ($20.281\times$, $24.49$~dB) at $d=16$, and \textbf{$0.677$~MiB ($27.438\times$, $23.21$~dB)} at $d=24$. At $d=24$, 32-bit reaches $28.461\times$ corpus-wide, and on \emph{Calm} compression climbs to $53.77\times$ (8b), $59.03\times$ (16b), $73.24\times$ (32b), and \textbf{$87.01\times$ (64b, just $37{,}284$~B for all 88 frames!)}.
+  \item \textbf{$2\times 2$ isolation at $d=4$ ($16$-bit, \texttt{linear}):} Even with 74\% of frames dropped, \texttt{raw\_flat} reaches only $3.823\times$ ($4.856$~MiB) and \texttt{raw\_qt} $4.403\times$ ($4.216$~MiB), whereas anchor Huffman coding doubles compression to $8.034\times$ ($2.311$~MiB) and adding Quadtree Dual peaks at \textbf{$8.341\times$ ($2.225$~MiB)}.
+  \item \textbf{Local vs.\ global spline Pareto frontier (Fig.~\ref{fig:schedule_pareto}(B)):} Because all 9 predictors share \emph{identical} anchor wire bytes in drop-gap mode ($3.927\times$ at $d=2$, $6.191\times$ at $d=4$, $10.495\times$ at $d=8$ on the 3 natural clips), predictor choice purely governs the \emph{PSNR vs.\ reorder-buffer latency} tradeoff. At $d=2$, \textbf{\texttt{pchip} leads both PSNR and latency efficiency} ($37.85$~dB, $5$~f / $0.33$~s vs.\ \texttt{cubic\_natural} $37.42$~dB, $87$~f / $5.80$~s). At $d=4$, global \texttt{cubic\_natural} edges out by only $0.25$~dB ($32.46$~dB) at a massive \textbf{$87$-frame ($5.80$~s)} delay, whereas local \textbf{\texttt{catmull\_rom} delivers $32.21$~dB with just $9$~frames ($0.60$~s)---a $9.7\times$ smaller reorder buffer!}
+  \item \textbf{Visual $d_{\max}$ breakdown (Fig.~\ref{fig:breakdown_1d}):} On \emph{Sunset} $t=37$ (an odd index guaranteed to be a genuine gap frame for every $d \in \{2,4,8,16,24\}$), \texttt{pchip} drop-gap degrades from crisp $32.2$~dB ($d=2, 3.76\times$) and $28.1$~dB ($d=4, 6.06\times$) to blurred waves and duplicated bird flocks at $d=8$ ($19.9$~dB, $10.47\times$), $d=16$ ($18.2$~dB, $17.30\times$), and $d=24$ ($23.5$~dB due to accidental wave-phase alignment, $22.51\times$, visibly double-exposed sun and flock). The accompanying 1D pixel trajectories confirm Theorem~\ref{thm:entropy_cross} and Corollary~\ref{cor:pchip_mono}: \texttt{linear\_extrap} saturates to $0$ and $255$, \texttt{cubic\_natural}/\texttt{catmull\_rom} undershoot the flat $48$-intensity floor on \emph{Dynamic} ($t=20\dots 24$), and \texttt{pchip} stays strictly monotone.
+\end{itemize}
+
+\subsection{Closed-Loop Near-Lossless $\mathrm{tol}=\pm 2$ (Part~E, \textbf{Q6})}
+Table~\ref{tab:tol2_tail} and Fig.~\ref{fig:drop_tol2}(C) confirm Theorem~\ref{thm:zero_drift} across all 156 runs ($\max |F_t - \hat{F}_t| = 2$, zero drift, 100\% lossless anchors):
+\begin{itemize}
+  \item With \texttt{huff\_qt\_skip} (16-bit, 3 natural clips), sequential $d=1$ attains $2.710\times$ byte-weighted ($2.718\times$ arithmetic mean, $57.76$~dB). Introducing out-of-order prediction with \textbf{\texttt{pchip} at $d=2$} suppresses subpixel flicker so strongly that \textbf{65.5\% of all gap Quadtree blocks are skipped} (\emph{Aurora} $60.8\%$, \emph{Waterfall} $67.4\%$, \emph{Sunset} $68.3\%$), lifting compression to \textbf{$2.946\times$ byte-weighted ($2.956\times$ mean, $+8.8\%$)} while simultaneously \emph{raising} PSNR to \textbf{$58.72$~dB} ($+0.96$~dB, because anchors stay $\infty$~dB lossless!).
+  \item Even at \textbf{$d=4$} (74\% gap frames), \texttt{pchip} still beats $d=1$ ($2.818\times$ byte-weighted / $2.843\times$ mean, $49.3\%$ gap \texttt{SKIP}, $58.40$~dB), peaking on \emph{Waterfall} at \textbf{$3.223\times$} ($+10.3\%$ over $d=1$'s $2.923\times$)!
+  \item \textbf{Without Huffman (\texttt{raw\_qt}):} Prediction shines even brighter when paired with Quadtree alone---dropping wire traffic via pure block skips from $1.274\times$ ($1.277\times$ mean) at $d=1$ to $1.500\times$ at $d=2$ and \textbf{$1.585\times$ byte-weighted ($1.599\times$ mean, $+25.2\%$)} for \texttt{pchip} at $d=4$.
+  \item By $d=8$, prediction residuals widen past $\pm 2$ ($35.0\%$ gap \texttt{SKIP}), pulling \texttt{pchip} below $d=1$ ($2.458\times$ / $2.487\times$). Thus for $\mathrm{tol}=\pm 2$ on natural video, $d_{\max} \in \{2, 4\}$.
+\end{itemize}
+
+\subsection{Live TCP Throughput and 90-Frame Partial-Tail Check (Part~F)}
+Figure~\ref{fig:heatmap_fps}(C) and Table~\ref{tab:factorial} show end-to-end pure-Python + NumPy live TCP frame rates (including encoding, spline synthesis, quadtree building, canonical Huffman coding, loopback socket I/O, reorder buffering, and CRC32 checks) at $d=2, 16$-bit \texttt{huff\_qt\_dual}. All nine predictors exceed both the $15$~FPS and $30$~FPS real-time bars: from $36.8$~FPS (\texttt{akima}, 6-knot stencil) and $39.5$~FPS (\texttt{cubic\_natural}, cached Thomas solve) up to $42.0$~FPS (\texttt{pchip}), $42.3$~FPS (\texttt{catmull\_rom}), $45.2$~FPS (\texttt{linear}), and $47.2$~FPS (\texttt{nearest}).
+
+Finally, Part~F (bottom of Table~\ref{tab:tol2_tail}) verifies non-divisible clip length $N = 90$ on \emph{Sunset} ($d=4$: 24 anchors + 66 gap frames, uneven tail interval $[88, 89]$ of length~1, padded final lane counts at 32- and 64-bit) with \texttt{pchip} + \texttt{huff\_qt\_dual}: 8b achieves $2.160\times$ (90 pkts, $\mathrm{buf}=3$), 16b peaks at \textbf{$2.341\times$} (45 pkts, $\mathrm{buf}=5$), 32b gives $2.225\times$ (23 pkts, $\mathrm{buf}=10$), and 64b gives $1.684\times$ (12 pkts, $\mathrm{buf}=18$)---all four \textbf{100\% bit-exact with 0 CRC32 errors}.
+
+% =========================================================================
+\section{Interactive Two-Phase GUI Studio and CLI}
+\label{sec:gui}
+
+The companion application (\texttt{main.py}, \texttt{gui/app.py}, class \texttt{PredictionVideoStudioApp}) provides an interactive research workbench mirroring the previous studios:
+\begin{itemize}
+  \item \textbf{Phase~1 (Live out-of-order TCP stream):} Streams real \texttt{DHVP} packets over local TCP while updating live transmission-order vs.\ display-order indicators, client reorder-buffer depth (frames and KiB), gap prediction PSNR, and cumulative wire ratio.
+  \item \textbf{Phase~2 (Post-run summary \& synchronized scrubber):} Features a timeline scrubber with \texttt{Spill/Pause}, a one-click jump to the worst predicted gap frame (\texttt{Verste feil}), \textbf{five right-pane inspection modes} (\emph{Predicted without residual}, \emph{Error map $|F-P|\times 4.5$}, \emph{$\Delta$Quadtree map}, \emph{Depth map $32\to 4$}, and \emph{Decoded CRC32}), and \textbf{three clickable bottom charts}.
+  \item \textbf{Three thread-safe popup dialogs (\texttt{queue.Queue}):} \emph{2$\times$2 Matrix} (runs all 6 codec combinations including \texttt{huff\_qt\_hybrid}), \emph{9 Predictors} (ranks all 9 predictors on PSNR, $H_0$, rate, and buffer), and \emph{Distance $d_{\max}$} (sweeps $d = 1\dots 24$ highlighting clip-span overflow).
+  \item \textbf{Headless CLI (\texttt{--no-gui}):} Exposes \texttt{--matrix}, \texttt{--compare-predictors}, \texttt{--sweep-stride}, \texttt{--bits}, \texttt{--stride}, \texttt{--predictor}, \texttt{--huffman}/\texttt{--no-huffman}, \texttt{--qt-mode}, \texttt{--min-block}, \texttt{--tol}, \texttt{--drop-gap}, \texttt{--escape}/\texttt{--no-escape}, \texttt{--preset}, \texttt{--video}, \texttt{--frames}, \texttt{--gray}, and \texttt{--fps}.
+\end{itemize}
+All Phase~1 $\to$ Phase~2 transitions, all 5 right views, scrubber controls, and all 3 popup dialogs were verified live without thread errors (requested geometry $1234 \times 721$).
+
+% =========================================================================
+\section{Practical Guidelines, Limitations, and Threats to Validity}
+\label{sec:guidelines}
+
+Synthesizing all 2,368 TCP rows yields concrete operating rules:
+\begin{enumerate}
+  \item \textbf{Lossless smooth natural video:} Use $d=2$, \texttt{catmull\_rom} (or \texttt{akima}), $16$-bit \texttt{huff\_qt\_dual} ($2.718\times$, $5$-frame / $0.33$~s buffer, $42.3$~FPS). Never use global \texttt{cubic\_natural} in low-latency streaming ($46$--$87$ frames delay for $\le 0.25$~dB extra).
+  \item \textbf{Lossless mixed/unknown or heterogeneous video:} Use \texttt{pchip} at $d=2$ ($3.494\times$ corpus winner, monotone, zero overshoot), or revert to $d=1$ ($3.786\times$) whenever hard synthetic edges dominate.
+  \item \textbf{Near-lossless natural video ($\mathrm{tol}=\pm 2$, zero drift):} Use \textbf{\texttt{pchip} at $d=2$ ($2.956\times$ mean, $65.5\%$ gap \texttt{SKIP}, $58.72$~dB)} or $d=4$ on calmer scenes (\emph{Waterfall} $3.223\times$).
+  \item \textbf{Ultra-low-bitrate lossy drop-gap:} Use \texttt{pchip} ($d=2$, $37.85$~dB, $3.93\times$) or \texttt{catmull\_rom} ($d=4$, $32.21$~dB, $6.19\times$, $9$-frame buffer). Cap $d \le d_{\max}$ ($6$ for \emph{Aurora}, $4$ for \emph{Waterfall}, $2$ for \emph{Sunset}). Avoid \texttt{linear\_extrap}.
+  \item \textbf{Large-stride lossless batching ($d \ge 6$):} Switch from 16-bit to \textbf{32-bit} (\texttt{huff\_qt\_dual}), or $d \ge 4$ without Quadtree (\texttt{huff\_flat}), while checking $(k-1)d < N$.
+\end{enumerate}
+
+\paragraph{Limitations and threats to validity}
+Our benchmark evaluates $128\times 96$ RGB clips ($N=88$, plus $N=90$ tail check) over lossless loopback TCP using \emph{zero-motion} pixel-wise predictors. At HD/4K resolutions, relative \texttt{DHVP} header overhead ($60$~B) shrinks further, while high-speed camera panning exceeds pixel-wise spline support and favors optical-flow or block motion compensation. Moreover, real WAN networks introduce packet loss, jitter, and TCP retransmissions not modeled by loopback sockets; finally, absolute FPS reflects single-process Python/NumPy rather than SIMD-optimized C/Rust implementations.
+
+% =========================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We introduced and thoroughly analyzed out-of-order strided anchor batching coupled with nine bit-deterministic temporal predictors and a complete $2\times 2$ $\mathrm{Huffman} \times \mathrm{Quadtree}$ matrix across $8$-, $16$-, $32$-, and $64$-bit byte-lane batches. Supported by seven formal proofs and 2,368 live TCP table rows (2,284 unique live runs, 540 prediction curves, 0 CRC32 errors), our study demonstrates that: (i)~local cubic splines (\texttt{catmull\_rom}, \texttt{akima}) strictly outperform sequential $d=1$ Batch-DCH losslessly on real natural video with only a $5$--$7$ frame reorder buffer; (ii)~monotone \texttt{pchip} avoids Gibbs ringing on sharp synthetic edges and drives $65.5\%$ gap block skipping under zero-drift closed-loop $\mathrm{tol}=\pm 2$ ($+8.8\%$ with Huffman, $+25.2\%$ without); (iii)~32-bit overtakes 16-bit at large strides ($d \ge 6$ with Quadtree, $d \ge 4$ flat), while $(k-1)d < N$ imposes a hard clip-span ceiling; and (iv)~in lossy drop-gap mode, corpus compression reaches $8.34\times$--$27.44\times$ (up to $87.01\times$ on \emph{Calm}), with local \texttt{catmull\_rom} matching global \texttt{cubic\_natural} using a $9.7\times$ smaller reorder buffer.
+
+Promising future directions include \emph{content-adaptive stride $d(t)$} triggered by real-time $\Delta\mathrm{Quadtree}$ scene-cut detection, \emph{per-tile predictor switching} (e.g.\ \texttt{catmull\_rom} on smooth tiles, \texttt{prev\_hold} on step edges), lightweight $8\times 8$ motion-compensated spline warping, and SIMD/Cython acceleration targeting 1080p real-time streaming.
+
+% =========================================================================
+\setlength{\IEEEbibitemsep}{0pt plus 0.2pt}
+\begin{thebibliography}{27}
+\footnotesize\raggedright
+
+\bibitem{dch2026}
+Gemini (AI made by Google), ``Delta-Canonical Huffman (DCH) video streaming and entropy-based anomaly detection,'' Technical Report, 2026. [Online]. Available: \url{https://github.com/roblar658/huffmanDeltaAnomalityVideoDetection}
+
+\bibitem{dchbatch2026}
+Gemini (AI made by Google), ``Multi-frame bit-lane batched Delta-Canonical Huffman video coding (8/16/32/64-bit) with hybrid singleton escaping,'' IEEE Technical Report, 2026. [Online]. Available: \url{https://github.com/roblar658/imageBatchingVideoResearch1}
+
+\bibitem{dchquad2026}
+Gemini (AI made by Google), ``Temporal quadtree partitioning in multi-frame bit-lane batched Delta-Canonical Huffman video coding: Mathematical analysis and optimal batch-width inversion,'' IEEE Technical Report, 2026. [Online]. Available: \url{https://github.com/roblar658/imageBatchingVideoResearch2}
+
+\bibitem{dchpred2026}
+Gemini (AI made by Google), ``Temporal prediction + out-of-order Batch-DCH + quadtree video studio (reference implementation),'' 2026. [Online]. Available: \url{https://github.com/roblar658/imageBatchingVideoResearch3}
+
+\bibitem{shannon1948}
+C.~E. Shannon, ``A mathematical theory of communication,'' \emph{Bell Syst.\ Tech.\ J.}, vol.~27, no.~3, pp.~379--423, Jul.\ 1948.
+
+\bibitem{huffman1952}
+D.~A. Huffman, ``A method for the construction of minimum-redundancy codes,'' \emph{Proc.\ IRE}, vol.~40, no.~9, pp.~1098--1101, Sep.\ 1952.
+
+\bibitem{schwartz1964}
+E.~S. Schwartz and B.~Kallick, ``Generating a canonical prefix encoding,'' \emph{Commun.\ ACM}, vol.~7, no.~3, pp.~166--169, Mar.\ 1964.
+
+\bibitem{cover2006}
+T.~M. Cover and J.~A. Thomas, \emph{Elements of Information Theory}, 2nd~ed. Hoboken, NJ, USA: Wiley-Interscience, 2006.
+
+\bibitem{wiegand2003}
+T.~Wiegand, G.~J. Sullivan, G.~Bj{\o}ntegaard, and A.~Luthra, ``Overview of the H.264/AVC video coding standard,'' \emph{IEEE Trans.\ Circuits Syst.\ Video Technol.}, vol.~13, no.~7, pp.~560--576, Jul.\ 2003.
+
+\bibitem{sullivan2012}
+G.~J. Sullivan, J.-R. Ohm, W.-J. Han, and T.~Wiegand, ``Overview of the High Efficiency Video Coding (HEVC) standard,'' \emph{IEEE Trans.\ Circuits Syst.\ Video Technol.}, vol.~22, no.~12, pp.~1649--1668, Dec.\ 2012.
+
+\bibitem{schwarz2007}
+H.~Schwarz, D.~Marpe, and T.~Wiegand, ``Overview of the scalable video coding extension of the H.264/AVC standard,'' \emph{IEEE Trans.\ Circuits Syst.\ Video Technol.}, vol.~17, no.~9, pp.~1103--1120, Sep.\ 2007.
+
+\bibitem{deboor1978}
+C.~de~Boor, \emph{A Practical Guide to Splines}. New York, NY, USA: Springer-Verlag, 1978.
+
+\bibitem{burden2010}
+R.~L. Burden and J.~D. Faires, \emph{Numerical Analysis}, 9th~ed. Boston, MA, USA: Brooks/Cole, 2010.
+
+\bibitem{thomas1949}
+L.~H. Thomas, ``Elliptic problems in linear difference equations over a network,'' Watson Sci.\ Comput.\ Lab.\ Rep., Columbia Univ., New York, NY, USA, 1949.
+
+\bibitem{hall1968}
+C.~A. Hall, ``On error bounds for spline interpolation,'' \emph{J.\ Approx.\ Theory}, vol.~1, no.~2, pp.~209--218, Sep.\ 1968.
+
+\bibitem{catmull1974}
+E.~Catmull and R.~Rom, ``A class of local interpolating splines,'' in \emph{Computer Aided Geometric Design}, R.~E. Barnhill and R.~F. Riesenfeld, Eds. New York, NY, USA: Academic Press, 1974, pp.~317--326.
+
+\bibitem{fritsch1980}
+F.~N. Fritsch and R.~E. Carlson, ``Monotone piecewise cubic interpolation,'' \emph{SIAM J.\ Numer.\ Anal.}, vol.~17, no.~2, pp.~238--246, Apr.\ 1980.
+
+\bibitem{moler2004}
+C.~B. Moler, \emph{Numerical Computing with MATLAB}. Philadelphia, PA, USA: SIAM, 2004.
+
+\bibitem{akima1970}
+H.~Akima, ``A new method of interpolation and smooth curve fitting based on local procedures,'' \emph{J.\ ACM}, vol.~17, no.~4, pp.~589--602, Oct.\ 1970.
+
+\bibitem{unser1999}
+M.~Unser, ``Splines: A perfect fit for signal and image processing,'' \emph{IEEE Signal Process.\ Mag.}, vol.~16, no.~6, pp.~22--38, Nov.\ 1999.
+
+\bibitem{wu1997}
+X.~Wu and N.~Memon, ``Context-based, adaptive, lossless image coding,'' \emph{IEEE Trans.\ Commun.}, vol.~45, no.~4, pp.~437--444, Apr.\ 1997.
+
+\bibitem{weinberger2000}
+M.~J. Weinberger, G.~Seroussi, and G.~Sapiro, ``The LOCO-I lossless image compression algorithm: Principles and standardization into JPEG-LS,'' \emph{IEEE Trans.\ Image Process.}, vol.~9, no.~8, pp.~1309--1324, Aug.\ 2000.
+
+\bibitem{niedermayer2013}
+M.~Niedermayer, D.~Rice, and J.~Martinez, ``FFV1 video coding format versions 0, 1, and 3,'' RFC~9043, IETF, Aug.\ 2021.
+
+\bibitem{finkel1974}
+R.~A. Finkel and J.~L. Bentley, ``Quad trees: A data structure for retrieval on composite keys,'' \emph{Acta Inf.}, vol.~4, no.~1, pp.~1--9, Mar.\ 1974.
+
+\bibitem{samet1984}
+H.~Samet, ``The quadtree and related hierarchical data structures,'' \emph{ACM Comput.\ Surv.}, vol.~16, no.~2, pp.~187--260, Jun.\ 1984.
+
+\bibitem{samet1990}
+H.~Samet, \emph{The Design and Analysis of Spatial Data Structures}. Reading, MA, USA: Addison-Wesley, 1990.
+
+\bibitem{sullivan1994}
+G.~J. Sullivan and R.~L. Baker, ``Efficient quadtree coding of images and video,'' \emph{IEEE Trans.\ Image Process.}, vol.~3, no.~3, pp.~327--331, May 1994.
+
+\end{thebibliography}
+
+\clearpage
+
+% =========================================================================
+% ALL TABLES PLACED STRICTLY AFTER REFERENCES
+% =========================================================================
+
+% --- TABLES PAGE 1: Tables I, II, III ---
+\begin{table*}[t!]
+\centering
+\caption{Taxonomy and Mathematical Properties of the Nine Bit-Deterministic Temporal Predictors (\codecap{codec/predictors.py})}
+\label{tab:predictors}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}cllllcccccc@{}}
+\toprule
+ID & Predictor Key & Family & Class & Stencil $(\ell_p, r_p)$ & Lookahead $r(t)$ & Causal & Interp.\ & Overshoot & Cost / Batch & SciPy $\max|\Delta|$ \\
+\midrule
+0 & \texttt{prev\_hold} & Zero-order hold & Discont.\ & $(0,0)$: $\{i\}$ & $i$ & Yes & Yes & None & $O(kS)$ & --- \\
+1 & \texttt{nearest} & Nearest neighbor & Discont.\ & $(0,1)$: $\{i, i{+}1\}$ & $i{+}1$ & No & Yes & None & $O(kS)$ & --- \\
+2 & \texttt{linear} & Linear interp.\ & $C^0$ & $(0,1)$: $\{i, i{+}1\}$ & $i{+}1$ & No & Yes & None & $O(kS)$ & --- \\
+3 & \texttt{linear\_extrap} & Linear extrap.\ & $C^0$ & $(1,0)$: $\{i{-}1, i\}$ & $i$ & Yes & Yes & Unbounded & $O(kS)$ & --- \\
+4 & \texttt{catmull\_rom} & Cardinal Hermite & $C^1$ & $(1,2)$: $\{i{-}1\dots i{+}2\}$ & $\min(i{+}2, M{-}1)$ & No & Yes & $\tfrac{1}{16}\Delta F$ & $O(kS)$ & --- \\
+5 & \texttt{pchip} & Fritsch--Carlson & $C^1$ & $(1,2)$: $\{i{-}1\dots i{+}2\}$ & $\min(i{+}2, M{-}1)$ & No & Yes & \textbf{None} & $O(kS)$ & \textbf{0} \\
+6 & \texttt{akima} & Akima local cubic & $C^1$ & $(2,3)$: $\{i{-}2\dots i{+}3\}$ & $\min(i{+}3, M{-}1)$ & No & Yes & Low & $O(kS)$ & \textbf{0} \\
+7 & \texttt{cubic\_natural} & Global spline & $C^2$ & Global: $\{0\dots M{-}1\}$ & $M{-}1$ (all) & No & Yes & Global & $O(MS)^\dagger$ & \textbf{0} \\
+8 & \texttt{bspline\_cubic} & Uniform B-spline & $C^2$ & $(1,2)$: $\{i{-}1\dots i{+}2\}$ & $\min(i{+}2, M{-}1)$ & No & No & \textbf{None} & $O(kS)$ & --- \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+Note: All predictors compute in IEEE-754 \texttt{float64} and apply $Q(x) = \clipop(\lfloor x+0.5\rfloor, 0, 255)$. $^\dagger$Global tridiagonal Thomas solve~\eqref{eq:nat_tridiag} is cached across gap batches via an exact 2-entry key \texttt{(M, tuple(anchor\_indices), tuple(anchor\_frames))}. SciPy verification includes the non-uniform pinned tail grid $[0,4,8,12,16,20,24,25]$.}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Fixed 56-Byte Big-Endian \codecap{DHVP} Packet Header (\codecap{>4sIHHBBBBBBBBBBHIIIIIIII}) and Variable Trailing Payloads}
+\label{tab:protocol}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}lllrl@{}}
+\toprule
+Offset & Size & Field Name & Type & Encoding / Semantics \\
+\midrule
+0--3 & 4~B & \texttt{magic} & \texttt{char[4]} & ASCII \texttt{b"DHVP"} (Delta Huffman Video Prediction v1) \\
+4--7 & 4~B & \texttt{packet\_id} & \texttt{uint32} & Monotonic wire transmission sequence index \texttt{tx\_seq} \\
+8--11 & 4~B & \texttt{width}, \texttt{height} & $2{\times}$\texttt{u16} & Frame spatial dimensions ($128 \times 96$ in benchmark) \\
+12--14 & 3~B & \texttt{ch}, \texttt{bit\_width}, \texttt{act\_frames} & $3{\times}$\texttt{u8} & $C \in \{1,3\}$; $W \in \{8,16,32,64\}$; $m \in \{1,\dots,W/8\}$ \\
+15--17 & 3~B & \texttt{pass\_type}, \texttt{pred\_id}, \texttt{stride} & $3{\times}$\texttt{u8} & \texttt{0=ANCHOR}, \texttt{1=GAP\_RES}, \texttt{2=GAP\_DROP}; ID $0\dots 8$; $d\ge 1$ \\
+18--20 & 3~B & \texttt{qt\_mode}, \texttt{min\_block}, \texttt{tol} & $3{\times}$\texttt{u8} & \texttt{0=flat}, \texttt{1=skip}, \texttt{2=dual}, \texttt{3=hybrid}; $b_{\min}\in\{2..16\}$ \\
+21 & 1~B & \texttt{flags} & \texttt{uint8} & b0--1 \texttt{act\_u}; b2--3 \texttt{calm\_u}; b4--5 \texttt{tree}; b6 \texttt{huff}; b7 \texttt{esc} \\
+22--23 & 2~B & \texttt{total\_clip\_frames} & \texttt{uint16} & Clip length $N$ (enables exact endpoint-pinning sync) \\
+24--27 & 4~B & \texttt{recon\_crc32} & \texttt{uint32} & IEEE CRC32 over reconstructed frames in packet \\
+28--31 & 4~B & \texttt{tree\_len} & \texttt{uint32} & Serialized QT $\Delta$-tree bytes (\texttt{KEEP}/\texttt{RAW}/\texttt{XOR\_RLE}) \\
+32--43 & 12~B & \texttt{calm\_\{tbl,bits,data\}} & $3{\times}$\texttt{u32} & \texttt{CALM} codebook bytes, valid bits, bitstream bytes \\
+44--55 & 12~B & \texttt{act\_\{tbl,bits,data\}} & $3{\times}$\texttt{u32} & \texttt{ACTIVE} codebook bytes, valid bits, bitstream/raw bytes \\
+\midrule
+$56{:}56{+}2m$ & $2m$~B & \texttt{frame\_ids} & $m{\times}$\texttt{u16} & Explicit out-of-order display indices $t \in [0, N{-}1]$ \\
+Var. & --- & \texttt{tree|calm\_t|calm\_d|act\_t|act\_d} & \texttt{bytes} & Trailing payloads (header $= 56 + 2m$~B; $60$~B at 16b) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Six-Video Benchmark Corpus ($128{\times}96{\times}3$, $36{,}864$~\unitcap{B}/Frame) and Complete Experimental Suite Accounting (Total 2,132.4~\unitcap{s}, 0 \unitcap{CRC32} Errors)}
+\label{tab:corpus}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}lllrrrl@{}}
+\toprule
+\multicolumn{7}{c}{\textbf{(a) Benchmark Video Corpus (528 Frames Total = 19,464,192~B = 18.5625~MiB Raw)}} \\
+\midrule
+Preset Key & Name & Source File / Type & Fr. & MiB & $H_0^{(1)}$ [b/B] & Dominant Temporal Character \\
+\midrule
+\texttt{natur\_nordlys} & Aurora & \texttt{01\_nordlys\_fjord.dhclip} & 88 & 3.094 & 3.680 (3.716$^\star$) & Smooth aurora \& water reflections \\
+\texttt{natur\_fossefall} & Waterfall & \texttt{02\_fossefall\_skog.dhclip} & 88 & 3.094 & 3.572 (3.611$^\star$) & Calm trees flanking falling water \\
+\texttt{natur\_solnedgang} & Sunset & \texttt{03\_solnedgang\_hav.dhclip} & 88 & 3.094 & 3.630 (3.669$^\star$) & Fast glint, birds, flash ($t{=}54$) \\
+\texttt{dynamisk} & Dynamic & Synthetic (procedural) & 88 & 3.094 & 1.010 & Sprites, cuts ($t{=}30,60$), bars \\
+\texttt{rolig} & Calm & Synthetic (procedural) & 88 & 3.094 & 0.418 & Slow sphere over static sky \\
+\texttt{stress} & Stress & Synthetic (procedural) & 88 & 3.094 & 3.768 & High-freq.\ synthetic turbulence \\
+\midrule
+\multicolumn{7}{c}{\textbf{(b) Experimental Suite Breakdown (\texttt{results/experiment\_results.json})}} \\
+\midrule
+Part & JSON Key & Factor Design & Rows & Runs & Unique & Mode / Integrity \\
+\midrule
+A & \texttt{part\_a\_curves} & 9 preds $\times$ 10 strides ($2..24$) $\times$ 6 & 540 & (vec.) & 540 & Quality \& $d_{\max}$ curves \\
+B & \texttt{part\_b\_factorial} & 5 codecs $\times$ 9 preds $\times$ 6 ($d{=}2,16$b) & 270 & 270 & 270 & 100\% lossless, 0 CRC \\
+C & \texttt{part\_c\_batch\_stride} & 4 codecs $\times$ 7 $d$ ($1..16$) $\times$ 4 $W$ $\times$ 6 & 672 & 672 & 672 & Lossless (\texttt{linear}), 0 CRC \\
+C2 & \texttt{part\_c2\_pred\_bitwidth} & 7 preds $\times$ $d{\in}\{2,4\}$ $\times$ 4 $W$ $\times$ 6 & 336 & 252 & 336 & Lossless (84 reused B/C) \\
+D & \texttt{part\_d\_drop\_gap} & 768 matrix + 162 9-pred ($2..24$) & 930 & 930 & 912 & Lossy, 0 gap B, 0 CRC \\
+E & \texttt{part\_e\_tol2} & 2 codecs $\times$ 4 preds $\times$ 4 $d$ $\times$ 6 & 156 & 156 & 156 & $\mathrm{tol}{=}{\pm}2$, $\max|e|{=}2$ \\
+F & \texttt{tail\_check\_90} & 90 f (\emph{Sunset}, $d{=}4$, \texttt{pchip}, 4 $W$) & 4 & 4 & 4 & Lossless tail, 0 CRC \\
+\midrule
+\textbf{TCP} & --- & \textbf{Parts B--F (excl.\ Part~A)} & \textbf{2,368} & \textbf{2,284} & \textbf{2,242}$^\dagger$ & \textbf{0 CRC32 errors total} \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+$^\star$Includes intra frame $F_0$ (\texttt{d1\_combined\_h0\_bpb}) for fair comparison with $H_{\mathrm{comb}}(d)$ in~\eqref{eq:entropy_cross}. $^\dagger$Accounting identity: $2{,}368 - 84_{\text{C2 reused}} = 2{,}284$ live TCP executions; $2{,}284 - 24_{\mathrm{B}\cap\mathrm{C}} - 18_{\mathrm{D\text{ overlap}}} = 2{,}242$ unique configurations.}
+\end{table*}
+
+\clearpage
+
+% --- TABLES PAGE 2: Tables IV & V ---
+\begin{table*}[t!]
+\centering
+\caption{Maximum Safe Anchor Stride $d_{\max}$ and Gap-Frame \unitcap{PSNR} [\unitcap{dB}] Across All 540 Part~A Curves ($d \in \{2,3,4,6,8,10,12,16,20,24\}$)}
+\label{tab:dmax}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}llcccccccccc@{}}
+\toprule
+Video ($H_0(1)$ [b/B]) & Predictor & $d_{\max}$(40) & $d_{\max}$(35) & $d_{\max}$(30) & $d_{\max}$(25) & $d_{\max}(H_0)$ & PSNR $d{=}2$ & PSNR $d{=}4$ & PSNR $d{=}8$ & PSNR $d{=}16$ & $H_0(2)$ [b/B] \\
+\midrule
+\multirow{9}{*}{\textbf{Aurora} (3.716)}
+ & \texttt{prev\_hold} & 1 & 1 & 2 & 4 & 1 & 32.09 & 26.96 & 22.78 & 19.41 & 4.135 \\
+ & \texttt{nearest} & 1 & 1 & 3 & 8 & 1 & 32.09 & 29.91 & 26.05 & 22.59 & 4.135 \\
+ & \texttt{linear} & 1 & 3 & \textbf{6} & \textbf{16} & 3 & 38.70 & 34.04 & \textbf{27.74} & \textbf{25.20} & 3.394 \\
+ & \texttt{linear\_extrap} & 1 & 1 & 2 & 4 & 1 & 32.88 & 25.56 & 21.30 & 18.30 & 3.917 \\
+ & \texttt{catmull\_rom} & 1 & \textbf{4} & \textbf{6} & \textbf{16} & \textbf{4} & 39.34 & 35.18 & 27.40 & 25.10 & 3.180 \\
+ & \texttt{pchip} & 1 & 3 & \textbf{6} & \textbf{16} & \textbf{4} & 39.29 & 34.67 & 27.57 & 25.11 & 3.234 \\
+ & \texttt{akima} & 1 & 3 & \textbf{6} & \textbf{16} & \textbf{4} & \textbf{39.37} & 34.50 & 27.50 & 25.03 & 3.210 \\
+ & \texttt{cubic\_natural} & 1 & \textbf{4} & \textbf{6} & 12 & \textbf{4} & 39.24 & \textbf{35.85} & 26.94 & 24.95 & \textbf{3.159} \\
+ & \texttt{bspline\_cubic} & 1 & 3 & 4 & 12 & 3 & 38.30 & 32.87 & 27.39 & 24.65 & 3.515 \\
+\midrule
+\multirow{9}{*}{\textbf{Waterfall} (3.611)}
+ & \texttt{prev\_hold} & 1 & 1 & 2 & 10 & 1 & 31.46 & 28.25 & 25.68 & 24.04 & 4.032 \\
+ & \texttt{nearest} & 1 & 1 & 3 & 20 & 1 & 31.46 & 29.88 & 27.41 & 25.64 & 4.032 \\
+ & \texttt{linear} & 1 & 1 & \textbf{4} & \textbf{24} & \textbf{4} & 34.38 & \textbf{31.74} & 28.45 & 27.67 & 3.408 \\
+ & \texttt{linear\_extrap} & 1 & 1 & 2 & 4 & 1 & 30.16 & 26.01 & 23.78 & 22.18 & 3.849 \\
+ & \texttt{catmull\_rom} & 1 & 1 & \textbf{4} & \textbf{24} & \textbf{4} & 34.33 & 31.72 & 28.00 & 27.38 & 3.310 \\
+ & \texttt{pchip} & 1 & 1 & \textbf{4} & \textbf{24} & \textbf{4} & \textbf{34.43} & 31.69 & 28.19 & 27.42 & 3.341 \\
+ & \texttt{akima} & 1 & 1 & \textbf{4} & \textbf{24} & \textbf{4} & 34.37 & 31.64 & 28.11 & 27.43 & \textbf{3.305} \\
+ & \texttt{cubic\_natural} & 1 & 1 & \textbf{4} & \textbf{24} & \textbf{4} & 34.10 & 31.62 & 27.63 & 27.23 & 3.346 \\
+ & \texttt{bspline\_cubic} & 1 & 1 & \textbf{4} & \textbf{24} & 3 & 34.33 & 31.47 & \textbf{28.55} & \textbf{27.70} & 3.481 \\
+\midrule
+\multirow{9}{*}{\textbf{Sunset} (3.669)}
+ & \texttt{prev\_hold} & 1 & 1 & 1 & 2 & 1 & 25.84 & 20.89 & 18.35 & 18.75 & 4.064 \\
+ & \texttt{nearest} & 1 & 1 & 1 & 2 & 1 & 25.84 & 23.12 & 20.54 & 18.49 & 4.064 \\
+ & \texttt{linear} & 1 & 1 & 1 & \textbf{4} & \textbf{2} & 29.78 & 25.36 & \textbf{21.06} & 19.53 & 3.642 \\
+ & \texttt{linear\_extrap} & 1 & 1 & 1 & 2 & 1 & 25.01 & 19.36 & 16.15 & 17.54 & 4.118 \\
+ & \texttt{catmull\_rom} & 1 & 1 & 1 & \textbf{4} & \textbf{2} & 29.89 & 25.78 & 20.66 & 19.15 & 3.502 \\
+ & \texttt{pchip} & 1 & 1 & \textbf{2} & \textbf{4} & \textbf{2} & \textbf{30.50} & 25.59 & 20.96 & 19.24 & 3.465 \\
+ & \texttt{akima} & 1 & 1 & \textbf{2} & \textbf{4} & \textbf{2} & 30.03 & 25.51 & 20.91 & 19.18 & \textbf{3.460} \\
+ & \texttt{cubic\_natural} & 1 & 1 & 1 & \textbf{4} & \textbf{2} & 29.58 & \textbf{25.95} & 20.15 & 18.94 & 3.526 \\
+ & \texttt{bspline\_cubic} & 1 & 1 & 1 & 3 & 1 & 29.61 & 24.72 & 20.97 & \textbf{19.80} & 3.782 \\
+\midrule
+\multicolumn{12}{@{}l@{}}{\textbf{Synthetic clips (summary across all 9 predictors):} $d_{\max}(40)=d_{\max}(35)=d_{\max}(30)=d_{\max}(H_0)=1$ universally. Best $d{=}2$ gap-PSNR:} \\
+\multicolumn{12}{@{}l@{}}{\emph{Dynamic}: \texttt{bspline\_cubic} 19.59~dB ($d_{\max}(25){=}1$) \;\textbar\; \emph{Calm}: \texttt{linear} 26.37~dB ($d_{\max}(25){=}3$; splines $=2$) \;\textbar\; \emph{Stress}: \texttt{akima} 18.50~dB ($d_{\max}(25){=}1$).} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Part~B (270 Live \unitcap{TCP} Runs): Complete $2\times 2$ Codec Factorial Matrix Across All Nine Predictors ($d=2$, 16-bit, 100\% Lossless, 18.5625~\unitcap{MiB} Raw)}
+\label{tab:factorial}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.07}
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Predictor & \texttt{raw\_flat} & \texttt{raw\_qt} & \texttt{huff\_flat} & \texttt{huff\_qt\_skip} & \texttt{huff\_qt\_dual} & Wire [\unitcap{MiB}] & 3-Nat.\ \texttt{dual} & Peak Buf & Lat.\ @15 & Mean FPS \\
+ & (Off / Off) & (Off / On) & (On / Off) & (On / Skip) & (On / Dual) & (\texttt{dual}) & (264 f) & [f / KiB] & [s] & (\texttt{dual}) \\
+\midrule
+\textit{In-order $d{=}1$ ref.} & \textit{0.999$\times$} & \textit{1.446$\times$} & \textit{3.368$\times$} & \textit{---} & \textit{3.786$\times$} & \textit{4.903} & \textit{2.691$\times$} & \textit{2 / 72} & \textit{0.13} & \textit{---} \\
+\midrule
+\texttt{prev\_hold} & 0.999$\times$ & \textbf{1.378$\times$} & 2.895$\times$ & 3.068$\times$ & 3.173$\times$ & 5.850 & 2.258$\times$ & \textbf{3 / 108} & \textbf{0.20} & 45.9 \\
+\texttt{nearest} & 0.999$\times$ & \textbf{1.378$\times$} & 2.895$\times$ & 3.068$\times$ & 3.173$\times$ & 5.850 & 2.258$\times$ & 5 / 180 & 0.33 & \textbf{47.2} \\
+\texttt{linear} & 0.999$\times$ & 1.320$\times$ & 3.133$\times$ & 3.311$\times$ & 3.430$\times$ & 5.412 & 2.612$\times$ & 5 / 180 & 0.33 & 45.2 \\
+\texttt{linear\_extrap} & 0.999$\times$ & 1.296$\times$ & 2.819$\times$ & 2.961$\times$ & 3.062$\times$ & 6.062 & 2.292$\times$ & \textbf{3 / 108} & \textbf{0.20} & 44.9 \\
+\texttt{catmull\_rom} & 0.999$\times$ & 1.262$\times$ & 3.072$\times$ & 3.222$\times$ & 3.327$\times$ & 5.580 & \textbf{2.718$\times$} & 5 / 180 & 0.33 & 42.3 \\
+\texttt{pchip} & 0.999$\times$ & 1.317$\times$ & \textbf{3.203$\times$} & \textbf{3.387$\times$} & \textbf{3.494$\times$} & \textbf{5.312} & 2.686$\times$ & 5 / 180 & 0.33 & 42.0 \\
+\texttt{akima} & 0.999$\times$ & 1.318$\times$ & 3.193$\times$ & 3.376$\times$ & 3.481$\times$ & 5.333 & \textbf{2.707$\times$} & 7 / 252 & 0.47 & 36.8 \\
+\texttt{cubic\_natural} & 0.999$\times$ & 1.206$\times$ & 2.919$\times$ & 3.030$\times$ & 3.132$\times$ & 5.927 & \textbf{2.713$\times$} & 46 / 1656 & 3.07 & 39.5 \\
+\texttt{bspline\_cubic} & 0.999$\times$ & 1.293$\times$ & 2.958$\times$ & 3.111$\times$ & 3.227$\times$ & 5.753 & 2.547$\times$ & 5 / 180 & 0.33 & 41.4 \\
+\midrule
+\textbf{9-Pred.\ Mean} & \textbf{0.999$\times$} & \textbf{1.307$\times$} & \textbf{3.010$\times$} & \textbf{3.170$\times$} & \textbf{3.278$\times$} & \textbf{5.676} & \textbf{2.532$\times$} & --- & --- & \textbf{42.8} \\
+Mean Wire [\unitcap{MiB}] & 18.578 & 14.219 & 6.180 & 5.868 & 5.676 & --- & --- & --- & --- & --- \\
+$\Delta$ vs.\ \texttt{raw\_flat} & 0.0\% & $-23.5\%$ & $-66.7\%$ & $-68.4\%$ & $-69.4\%$ & --- & --- & --- & --- & --- \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+Note: Ratios are byte-weighted $\sum \mathrm{raw}/\sum \mathrm{wire}$. Bold in the \emph{3-Nat.\ \texttt{dual}} column denotes out-of-order $d{=}2$ predictors that strictly \emph{beat} sequential $d{=}1$ ($2.691\times$) losslessly. For \texttt{pchip} \texttt{huff\_qt\_dual}: anchor stream $= 3.392$~MiB, gap stream $= 1.920$~MiB ($-43.4\%$); overhead $= 0.015$~MiB headers + $0.021$~MiB QT + $0.147$~MiB tables ($3.45\%$ total).}
+\end{table*}
+
+\clearpage
+
+% --- TABLES PAGE 3: Tables VI, VII, VIII ---
+\begin{table*}[t!]
+\centering
+\caption{Per-Video 100\% Lossless \unitcap{TCP} Compression Ratios Across All Nine Predictors ($d=2$, 16-bit, \codecap{huff\_qt\_dual}) vs.\ Sequential $d=1$}
+\label{tab:per_video}
+\scriptsize
+\setlength{\tabcolsep}{4.6pt}
+\renewcommand{\arraystretch}{1.07}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Predictor & Aurora & Waterfall & Sunset & Dynamic & Calm & Stress \\
+\midrule
+\textit{In-order $d{=}1$ baseline} & \textit{2.579$\times$} & \textit{2.901$\times$} & \textit{2.614$\times$} & \textit{12.000$\times$} & \textit{19.364$\times$} & \textit{2.988$\times$} \\
+\midrule
+\texttt{prev\_hold} & 2.128$\times$ ($-17.5\%$) & 2.532$\times$ ($-12.7\%$) & 2.157$\times$ ($-17.5\%$) & \textbf{9.996$\times$} ($-16.7\%$) & \textbf{14.420$\times$} ($-25.5\%$) & 2.543$\times$ ($-14.9\%$) \\
+\texttt{nearest} & 2.128$\times$ ($-17.5\%$) & 2.532$\times$ ($-12.7\%$) & 2.157$\times$ ($-17.5\%$) & \textbf{9.996$\times$} ($-16.7\%$) & \textbf{14.420$\times$} ($-25.5\%$) & 2.543$\times$ ($-14.9\%$) \\
+\texttt{linear} & 2.568$\times$ ($-0.4\%$) & 2.869$\times$ ($-1.1\%$) & 2.435$\times$ ($-6.8\%$) & 7.725$\times$ ($-35.6\%$) & 11.069$\times$ ($-42.8\%$) & 2.626$\times$ ($-12.1\%$) \\
+\texttt{linear\_extrap} & 2.216$\times$ ($-14.1\%$) & 2.529$\times$ ($-12.8\%$) & 2.164$\times$ ($-17.2\%$) & 7.361$\times$ ($-38.7\%$) & 10.127$\times$ ($-47.7\%$) & 2.403$\times$ ($-19.6\%$) \\
+\texttt{catmull\_rom} & \textbf{2.717$\times$} ($+5.3\%$) & \textbf{2.927$\times$} ($+0.9\%$) & 2.538$\times$ ($-2.9\%$) & 5.950$\times$ ($-50.4\%$) & 8.466$\times$ ($-56.3\%$) & 2.417$\times$ ($-19.1\%$) \\
+\texttt{pchip} & \textbf{2.675$\times$} ($+3.7\%$) & 2.876$\times$ ($-0.9\%$) & 2.529$\times$ ($-3.3\%$) & 7.575$\times$ ($-36.9\%$) & 10.966$\times$ ($-43.4\%$) & \textbf{2.654$\times$} ($-11.2\%$) \\
+\texttt{akima} & \textbf{2.698$\times$} ($+4.6\%$) & \textbf{2.916$\times$} ($+0.5\%$) & 2.533$\times$ ($-3.1\%$) & 7.215$\times$ ($-39.9\%$) & 10.412$\times$ ($-46.2\%$) & 2.627$\times$ ($-12.1\%$) \\
+\texttt{cubic\_natural} & \textbf{2.736$\times$} ($+6.1\%$) & 2.888$\times$ ($-0.5\%$) & \textbf{2.539$\times$} ($-2.9\%$) & 4.803$\times$ ($-60.0\%$) & 7.006$\times$ ($-63.8\%$) & 2.177$\times$ ($-27.1\%$) \\
+\texttt{bspline\_cubic} & 2.485$\times$ ($-3.7\%$) & 2.834$\times$ ($-2.3\%$) & 2.366$\times$ ($-9.5\%$) & 6.405$\times$ ($-46.6\%$) & 9.332$\times$ ($-51.8\%$) & 2.391$\times$ ($-20.0\%$) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Part~C (672 Live \unitcap{TCP} Runs): Out-of-Order Batch Width ($8/16/32/64$-bit) $\times$ Anchor Stride $d$ (Corpus Lossless, \codecap{linear})}
+\label{tab:batch_stride}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}cc|cccc|cccc|cccc@{}}
+\toprule
+ & & \multicolumn{4}{c|}{\textbf{\texttt{huff\_qt\_dual} (ratio, buf [f], span)}} & \multicolumn{4}{c|}{\textbf{\texttt{huff\_flat} (ratio)}} & \multicolumn{4}{c}{\textbf{\texttt{raw\_qt} (no Huffman)}} \\
+$d$ & $g$ & 8b ($k{=}1$) & 16b ($k{=}2$) & 32b ($k{=}4$) & 64b ($k{=}8$) & 8b & 16b & 32b & 64b & 8b & 16b & 32b & 64b \\
+\midrule
+1 & 0 & 3.502 (1, 0) & \textbf{3.786} (2, 1) & 3.516 (4, 3) & 2.729 (8, 7) & 2.867 & \textbf{3.368} & 3.357 & 2.723 & \textbf{1.589} & 1.446 & 1.281 & 1.142 \\
+2 & 1 & 3.360 (2, 0) & \textbf{3.430} (5, 2) & 3.140 (11, 6) & 2.495 (23, 14) & 2.839 & \textbf{3.133} & 3.031 & 2.488 & \textbf{1.495} & 1.320 & 1.170 & 1.062 \\
+4 & 3 & 2.770 (2, 0) & \textbf{3.063} (5, 4) & 2.978 (9, 12) & 2.394 (18, 28) & 2.434 & 2.833 & \textbf{2.888} & 2.390 & \textbf{1.337} & 1.243 & 1.139 & 1.082 \\
+6 & 5 & 2.452 (2, 0) & 2.876 (5, 6) & \textbf{2.891} (9, 18) & 2.355 (17, 42) & 2.209 & 2.701 & \textbf{2.818} & 2.356 & \textbf{1.255} & 1.198 & 1.128 & 1.061 \\
+8 & 7 & 2.218 (2, 0) & 2.663 (5, 8) & \textbf{2.723} (9, 24) & 2.208 (15, 56) & 2.037 & 2.529 & \textbf{2.662} & 2.205 & \textbf{1.193} & 1.152 & 1.113 & 1.061 \\
+12 & 11 & 2.044 (2, 0) & 2.505 (5, 12) & \textbf{2.670} (9, 36) & 2.280 (15, 84) & 1.909 & 2.398 & \textbf{2.614} & 2.272 & \textbf{1.146} & 1.116 & 1.088 & 1.061 \\
+16 & 15 & 1.850 (2, 0) & 2.336 (5, 16) & \textbf{2.519} (8, 48) & 2.193 (14, \textbf{112!}) & 1.761 & 2.262 & \textbf{2.478} & 2.186 & \textbf{1.089} & 1.071 & 1.060 & 1.040 \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+Bold marks the winning batch width $W$ per row and codec. Notice the exact Proposition~\ref{prop:bw_cross} crossover from 16b to 32b at $d{=}4$ (\texttt{huff\_flat}) and $d{=}6$ (\texttt{huff\_qt\_dual}), whereas \texttt{raw\_qt} favors 8b universally. At 64b, $d{=}16$, $\mathrm{span} = 7{\times}16 = 112 \ge 88$ (\texttt{stride\_fits\_clip=False}).}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Part~C2 (336 Table Rows): Lossless Predictor $\times$ Bit-Width Interaction (\codecap{huff\_qt\_dual}, $d \in \{2,4\}$ vs.\ $d=1$)}
+\label{tab:c2_natural}
+\scriptsize
+\setlength{\tabcolsep}{4.3pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}lc|cccc|cccc@{}}
+\toprule
+ & & \multicolumn{4}{c|}{\textbf{3 Natural Videos (264 frames = 9.28125~MiB)}} & \multicolumn{4}{c}{\textbf{Full 6-Video Corpus (528 frames = 18.5625~MiB)}} \\
+Predictor & Stride $d$ & 8-bit & 16-bit & 32-bit & 64-bit & 8-bit & 16-bit & 32-bit & 64-bit \\
+\midrule
+\textit{In-order baseline} & \textit{1} & \textit{2.454$\times$} & \textit{2.691$\times$} & \textit{2.479$\times$} & \textit{1.826$\times$} & \textit{3.502$\times$} & \textit{3.786$\times$} & \textit{3.516$\times$} & \textit{2.729$\times$} \\
+\midrule
+\texttt{nearest} & 2 / 4 & 2.183 / 2.058 & 2.258 / 2.174 & 2.025 / 2.020 & 1.594 / 1.636 & 3.106 / 2.885 & 3.173 / 3.025 & 2.891 / 2.877 & 2.302 / 2.347 \\
+\texttt{linear} & 2 / 4 & \textbf{2.513} / 2.294 & 2.612 / 2.450 & 2.348 / 2.277 & \textbf{1.829} / 1.775 & 3.360 / 2.770 & 3.430 / 3.063 & 3.140 / 2.978 & 2.495 / 2.394 \\
+\texttt{linear\_extrap} & 2 / 4 & 2.230 / 1.860 & 2.292 / 1.983 & 2.033 / 1.854 & 1.573 / 1.535 & 2.987 / 2.335 & 3.062 / 2.585 & 2.786 / 2.562 & 2.213 / 2.158 \\
+\texttt{catmull\_rom} & 2 / 4 & \textbf{2.607} / 2.375 & \textbf{2.718} / 2.547 & 2.432 / 2.385 & \textbf{1.911} / \textbf{1.857} & 3.134 / 2.446 & 3.327 / 2.844 & 3.143 / 2.901 & 2.544 / 2.388 \\
+\texttt{pchip} & 2 / 4 & \textbf{2.591} / 2.352 & 2.686 / 2.521 & 2.395 / 2.349 & \textbf{1.844} / 1.816 & 3.424 / 2.795 & 3.494 / 3.107 & 3.185 / 3.023 & 2.516 / 2.424 \\
+\texttt{cubic\_natural} & 2 / 4 & \textbf{2.591} / 2.439 & \textbf{2.713} / 2.609 & 2.439 / 2.447 & \textbf{1.925} / \textbf{1.947} & 2.885 / 2.273 & 3.132 / 2.656 & 3.039 / 2.772 & 2.509 / 2.357 \\
+\texttt{bspline\_cubic} & 2 / 4 & \textbf{2.456} / 2.189 & 2.547 / 2.303 & 2.292 / 2.142 & 1.771 / 1.709 & 3.093 / 2.401 & 3.227 / 2.710 & 3.021 / 2.733 & 2.410 / 2.285 \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.92\textwidth}{\raggedright\scriptsize
+Bold values on the 3 natural videos strictly exceed the sequential $d{=}1$ baseline at the same bit-width (up to $+6.2\%$ at 8b, $+1.0\%$ at 16b, and $+6.6\%$ at 64b).}
+\end{table*}
+
+\clearpage
+
+% --- TABLES PAGE 4: Tables IX & X ---
+\begin{table*}[t!]
+\centering
+\caption{Part~D (930 Live \unitcap{TCP} Runs, 0 Gap Wire Bytes): Lossy Drop-Gap Rate--Distortion, $2\times 2$ Isolation, and 9-Predictor Reorder-Buffer Pareto}
+\label{tab:drop_gap}
+\scriptsize
+\setlength{\tabcolsep}{3.7pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}c|rrrr|rr|rrrr@{}}
+\toprule
+\multicolumn{11}{c}{\textbf{(a) Full-Corpus Drop-Gap Scaling (\texttt{linear}, 16-bit $2\times 2$ + Multi-Width \texttt{huff\_qt\_dual}, 18.5625~MiB Raw)}} \\
+\midrule
+$d$ & \texttt{raw\_flat} & \texttt{raw\_qt} & \texttt{huff\_flat} & \texttt{huff\_qt\_dual} & Wire [\unitcap{MiB}] & Nat./All PSNR & 8b (buf) & 16b (buf) & 32b (buf) & 64b (buf) \\
+\midrule
+2 & 1.954$\times$ & 2.555$\times$ & 5.093$\times$ & 5.473$\times$ & 3.392 & 37.40 / 30.98~dB & 5.368 (2) & \textbf{5.473} (4) & 5.073 (8) & 4.196 (16) \\
+3 & --- & --- & --- & 6.960$\times$ & 2.667 & 34.05 / 28.03~dB & --- & 6.960 (6) & --- & --- \\
+4 & 3.823$\times$ & 4.403$\times$ & 8.034$\times$ & 8.341$\times$ & 2.225 & 31.69 / 26.30~dB & 8.326 (4) & \textbf{8.341} (8) & 7.892 (16) & 6.517 (32) \\
+6 & --- & --- & --- & 11.076$\times$ & 1.676 & 28.33 / 23.61~dB & --- & 11.076 (12) & --- & --- \\
+8 & 7.327$\times$ & 7.765$\times$ & 13.451$\times$ & 13.638$\times$ & 1.361 & 26.39 / 22.13~dB & 13.609 (8) & \textbf{13.638} (16) & 12.458 (32) & 9.606 (56) \\
+12 & --- & --- & --- & 18.427$\times$ & 1.007 & 24.57 / 20.48~dB & --- & 18.427 (24) & --- & --- \\
+16 & 12.560$\times$ & 12.886$\times$ & 20.135$\times$ & 20.281$\times$ & 0.915 & 24.49 / 20.08~dB & 20.226 (16) & \textbf{20.281} (32) & 18.625 (48) & 17.378 (87) \\
+24 & 17.583$\times$ & 17.986$\times$ & 27.255$\times$ & 27.438$\times$ & 0.677 & 23.21 / 18.93~dB & 26.926 (24) & 27.438 (48) & \textbf{28.461} (72) & 18.333 (87) \\
+\midrule
+\multicolumn{11}{c}{\textbf{(b) All 9 Predictors on 3 Natural Videos (16-bit \texttt{huff\_qt\_dual}; Identical Anchor Wire Rate Across Predictors)}} \\
+\midrule
+\multicolumn{2}{@{}l|}{Predictor} & \multicolumn{3}{c|}{$d{=}2$ (3.927$\times$): PSNR / Buf / Lat.} & \multicolumn{3}{c|}{$d{=}4$ (6.191$\times$): PSNR / Buf / Lat.} & \multicolumn{3}{c}{$d{=}8$ (10.495$\times$): PSNR / Buf / Lat.} \\
+\midrule
+\multicolumn{2}{@{}l|}{\texttt{prev\_hold}} & \multicolumn{3}{c|}{32.91~dB / \textbf{3~f} / 0.20~s} & \multicolumn{3}{c|}{26.68~dB / \textbf{7~f} / 0.47~s} & \multicolumn{3}{c}{22.91~dB / \textbf{15~f} / 1.00~s} \\
+\multicolumn{2}{@{}l|}{\texttt{nearest}} & \multicolumn{3}{c|}{32.91~dB / 4~f / 0.27~s} & \multicolumn{3}{c|}{28.95~dB / 8~f / 0.53~s} & \multicolumn{3}{c}{25.30~dB / 16~f / 1.07~s} \\
+\multicolumn{2}{@{}l|}{\texttt{linear}} & \multicolumn{3}{c|}{37.40~dB / 4~f / 0.27~s} & \multicolumn{3}{c|}{31.69~dB / 8~f / 0.53~s} & \multicolumn{3}{c}{\textbf{26.39~dB} / 16~f / 1.07~s} \\
+\multicolumn{2}{@{}l|}{\texttt{linear\_extrap}} & \multicolumn{3}{c|}{32.46~dB / \textbf{3~f} / 0.20~s} & \multicolumn{3}{c|}{24.96~dB / \textbf{7~f} / 0.47~s} & \multicolumn{3}{c}{21.05~dB / \textbf{15~f} / 1.00~s} \\
+\multicolumn{2}{@{}l|}{\texttt{catmull\_rom}} & \multicolumn{3}{c|}{37.63~dB / 5~f / 0.33~s} & \multicolumn{3}{c|}{\textbf{32.21~dB / 9~f / 0.60~s}} & \multicolumn{3}{c}{25.99~dB / 23~f / 1.53~s} \\
+\multicolumn{2}{@{}l|}{\texttt{pchip}} & \multicolumn{3}{c|}{\textbf{37.85~dB / 5~f / 0.33~s}} & \multicolumn{3}{c|}{31.96~dB / 9~f / 0.60~s} & \multicolumn{3}{c}{26.21~dB / 23~f / 1.53~s} \\
+\multicolumn{2}{@{}l|}{\texttt{akima}} & \multicolumn{3}{c|}{37.70~dB / 6~f / 0.40~s} & \multicolumn{3}{c|}{31.87~dB / 11~f / 0.73~s} & \multicolumn{3}{c}{26.15~dB / 31~f / 2.07~s} \\
+\multicolumn{2}{@{}l|}{\texttt{cubic\_natural}} & \multicolumn{3}{c|}{37.42~dB / 87~f / 5.80~s} & \multicolumn{3}{c|}{\textbf{32.46~dB} / 87~f / 5.80~s} & \multicolumn{3}{c}{25.55~dB / 87~f / 5.80~s} \\
+\multicolumn{2}{@{}l|}{\texttt{bspline\_cubic}} & \multicolumn{3}{c|}{37.19~dB / 5~f / 0.33~s} & \multicolumn{3}{c|}{31.00~dB / 9~f / 0.60~s} & \multicolumn{3}{c}{26.27~dB / 23~f / 1.53~s} \\
+\midrule
+\multicolumn{11}{c}{\textbf{(c) Per-Video Drop-Gap (16-bit, \texttt{linear}, \texttt{huff\_qt\_dual}; Peak \emph{Calm} at $d{=}24$, 64-bit: 87.01$\times$, 37,284~B!)}} \\
+\midrule
+\multicolumn{1}{@{}l|}{Clip} & \multicolumn{2}{c}{$d{=}2$ (4~f)} & \multicolumn{2}{c}{$d{=}4$ (8~f)} & \multicolumn{2}{c}{$d{=}8$ (16~f)} & \multicolumn{2}{c}{$d{=}16$ (32~f)} & \multicolumn{2}{c}{$d{=}24$ (48~f)} \\
+\midrule
+\multicolumn{1}{@{}l|}{Aurora} & \multicolumn{2}{c}{3.71$\times$ (41.81~dB)} & \multicolumn{2}{c}{5.90$\times$ (35.35~dB)} & \multicolumn{2}{c}{10.11$\times$ (28.37~dB)} & \multicolumn{2}{c}{15.88$\times$ (25.56~dB)} & \multicolumn{2}{c}{22.34$\times$ (23.50~dB)} \\
+\multicolumn{1}{@{}l|}{Waterfall} & \multicolumn{2}{c}{4.38$\times$ (37.49~dB)} & \multicolumn{2}{c}{6.66$\times$ (33.05~dB)} & \multicolumn{2}{c}{10.93$\times$ (29.09~dB)} & \multicolumn{2}{c}{17.18$\times$ (28.03~dB)} & \multicolumn{2}{c}{23.45$\times$ (26.13~dB)} \\
+\multicolumn{1}{@{}l|}{Sunset} & \multicolumn{2}{c}{3.76$\times$ (32.89~dB)} & \multicolumn{2}{c}{6.06$\times$ (26.68~dB)} & \multicolumn{2}{c}{10.47$\times$ (21.70~dB)} & \multicolumn{2}{c}{17.30$\times$ (19.89~dB)} & \multicolumn{2}{c}{22.51$\times$ (19.99~dB)} \\
+\multicolumn{1}{@{}l|}{Dynamic} & \multicolumn{2}{c}{15.30$\times$ (22.66~dB)} & \multicolumn{2}{c}{19.84$\times$ (19.38~dB)} & \multicolumn{2}{c}{27.68$\times$ (17.42~dB)} & \multicolumn{2}{c}{35.79$\times$ (15.60~dB)} & \multicolumn{2}{c}{42.21$\times$ (15.26~dB)} \\
+\multicolumn{1}{@{}l|}{Calm} & \multicolumn{2}{c}{21.52$\times$ (29.48~dB)} & \multicolumn{2}{c}{25.71$\times$ (25.41~dB)} & \multicolumn{2}{c}{34.87$\times$ (22.03~dB)} & \multicolumn{2}{c}{47.04$\times$ (19.34~dB)} & \multicolumn{2}{c}{59.03$\times$ (17.43~dB)$^\star$} \\
+\multicolumn{1}{@{}l|}{Stress} & \multicolumn{2}{c}{4.53$\times$ (21.55~dB)} & \multicolumn{2}{c}{6.88$\times$ (17.91~dB)} & \multicolumn{2}{c}{11.20$\times$ (14.15~dB)} & \multicolumn{2}{c}{14.77$\times$ (12.06~dB)} & \multicolumn{2}{c}{21.64$\times$ (11.26~dB)} \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+All Part~D aggregates deduplicate the 18 shared \texttt{linear} rows across \texttt{drop\_gap\_matrix} and \texttt{drop\_gap\_pred9}. $^\star$\emph{Calm} at $d{=}24$ across widths: 8b $= 53.77\times$ ($60{,}327$~B), 16b $= 59.03\times$ ($54{,}955$~B), 32b $= 73.24\times$ ($44{,}294$~B), \textbf{64b $= 87.01\times$ ($37{,}284$~B)}.}
+\end{table*}
+
+\begin{table*}[t!]
+\centering
+\caption{Part~E (156 Runs): Closed-Loop Near-Lossless $\mathrm{tol}=\pm 2$ (3 Natural Videos, 16-bit, Lossless Anchors, Zero Drift) and Part~F 90-Frame Tail Check}
+\label{tab:tol2_tail}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.06}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\multicolumn{8}{c}{\textbf{(a) Part~E: Closed-Loop $\mathrm{tol}=\pm 2$ on 3 Natural Videos (All Verified $\max|F_t - \hat{F}_t| = 2$, 0 CRC Errors)}} \\
+\midrule
+Codec & Predictor & $d$ & Gap \texttt{SKIP} [\%] & Byte-W.\ Ratio & Mean Ratio & $\Delta$ vs.\ $d{=}1$ & Mean PSNR [dB] \\
+\midrule
+\texttt{raw\_qt} & \texttt{linear} (ref.) & 1 & 0.0\% & 1.274$\times$ & 1.277$\times$ & 0.0\% & 57.76 \\
+\texttt{raw\_qt} & \texttt{nearest} & 2 / 4 & 38.4 / 32.4\% & 1.251 / 1.323$\times$ & 1.253 / 1.328$\times$ & $-1.9$ / $+4.0\%$ & 60.21 / 59.26 \\
+\texttt{raw\_qt} & \texttt{bspline\_cubic} & 2 / 4 & 55.8 / 43.1\% & 1.400 / 1.478$\times$ & 1.402 / 1.493$\times$ & $+9.8$ / $+16.9\%$ & 59.47 / 58.62 \\
+\texttt{raw\_qt} & \texttt{linear} & 2/4/8 & 58.9 / 46.5 / 32.6\% & 1.430 / 1.535 / 1.393$\times$ & 1.431 / 1.552 / 1.405$\times$ & $+12.1/+21.5/+10.0\%$ & 58.91 / 58.44 / 58.78 \\
+\texttt{raw\_qt} & \textbf{\texttt{pchip}} & 2/\textbf{4}/8 & \textbf{65.5} / 49.3 / 35.0\% & 1.500 / \textbf{1.585} / 1.434$\times$ & 1.500 / \textbf{1.599} / 1.449$\times$ & $+17.5/\mathbf{+25.2}/+13.5\%$ & 58.72 / 58.40 / 58.71 \\
+\midrule
+\texttt{huff\_qt\_skip} & \texttt{linear} (ref.) & 1 & 0.0\% & 2.710$\times$ & 2.718$\times$ & 0.0\% & 57.76 \\
+\texttt{huff\_qt\_skip} & \texttt{nearest} & 2 / 4 & 38.4 / 32.4\% & 2.328 / 2.302$\times$ & 2.347 / 2.316$\times$ & $-13.6$ / $-14.8\%$ & 60.21 / 59.26 \\
+\texttt{huff\_qt\_skip} & \texttt{bspline\_cubic} & 2 / 4 & 55.8 / 43.1\% & 2.716 / 2.516$\times$ & 2.733 / 2.546$\times$ & $+0.6$ / $-6.3\%$ & 59.47 / 58.62 \\
+\texttt{huff\_qt\_skip} & \texttt{linear} & 2/4/8 & 58.9 / 46.5 / 32.6\% & 2.797 / 2.704 / 2.388$\times$ & 2.810 / 2.732 / 2.415$\times$ & $+3.4/+0.5/-11.1\%$ & 58.91 / 58.44 / 58.78 \\
+\texttt{huff\_qt\_skip} & \textbf{\texttt{pchip}} & \textbf{2}/4/8 & \textbf{65.5} / 49.3 / 35.0\% & \textbf{2.946} / 2.818 / 2.458$\times$ & \textbf{2.956} / 2.843 / 2.487$\times$ & $\mathbf{+8.8}/+4.6/-8.5\%$ & 58.72 / 58.40 / 58.71 \\
+\midrule
+\multicolumn{8}{c}{\textbf{(b) Part~F: 90-Frame Partial-Tail Check (\emph{Sunset}, $d=4$, 24 Anchors + 66 Gaps, \texttt{pchip}, \texttt{huff\_qt\_dual}, Lossless)}} \\
+\midrule
+Bit-Width $W$ & Lanes $k$ & Packets & Peak Reorder Buf & Wire Ratio [$\times$] & Tail Spacing & CRC32 Errors & Exact Lossless \\
+\midrule
+8-bit & 1 & 90 & 3 frames & 2.160$\times$ & $[88, 89]$ ($h{=}1$) & \textbf{0} & \textbf{Yes} \\
+16-bit & 2 & 45 & 5 frames & \textbf{2.341$\times$} & $[88, 89]$ ($h{=}1$) & \textbf{0} & \textbf{Yes} \\
+32-bit & 4 & 23 & 10 frames & 2.225$\times$ & padded tail & \textbf{0} & \textbf{Yes} \\
+64-bit & 8 & 12 & 18 frames & 1.684$\times$ & padded tail & \textbf{0} & \textbf{Yes} \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\parbox{0.94\textwidth}{\raggedright\scriptsize
+Per-clip \texttt{huff\_qt\_skip} \texttt{pchip} ($d{=}1 \to d{=}2 \to d{=}4$): \emph{Aurora} $2.584 \to \mathbf{2.907} \to 2.720\times$ (60.8\% gap skip); \emph{Waterfall} $2.923 \to 3.183 \to \mathbf{3.223\times}$ (67.4\% at $d{=}2$, 60.0\% at $d{=}4$); \emph{Sunset} $2.647 \to \mathbf{2.777} \to 2.587\times$ (68.3\%). Exact raw size per clip: $3.09375$~MiB.}
+\end{table*}
+
+\clearpage
+
+% =========================================================================
+% ALL FIGURES PLACED STRICTLY AFTER TABLES (210 DPI, ENGLISH)
+% =========================================================================
+
+% --- FIGURES PAGE 1 (Figs. 1 & 2) ---
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig01_architecture_protocol.png}
+\caption{End-to-end out-of-order strided anchor batching architecture and binary \texttt{DHVP} TCP framing. \textbf{(A)} Dual independent codec pipelines separating 100\% lossless anchors (\texttt{PASS\_ANCHOR = 0}, $k = W/8$ strided anchors per word) from deterministically predicted gap frames (\texttt{PASS\_GAP\_RESIDUAL = 1} or zero-byte \texttt{PASS\_GAP\_DROP = 2}), interleaved by a minimum-latency scheduler over loopback TCP (\texttt{TCP\_NODELAY}) into a client-side display reorder buffer verified with per-packet CRC32. \textbf{(B)} Fixed 56-byte big-endian \texttt{DHVP} header (\texttt{>4sIHHBBBBBBBBBBHIIIIIIII}), packed \texttt{flags} bitfield (including \texttt{use\_huffman = 0x40} and \texttt{escape\_singletons = 0x80}), explicit $2m$-byte \texttt{uint16 frame\_ids} for out-of-order reassembly, and variable trailing Quadtree/Huffman payloads.}
+\label{fig:arch}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig02_predictor_distance_dmax.png}
+\caption{Part~A (540 vectorized curves, $d \in \{2,3,4,6,8,10,12,16,20,24\}$): temporal prediction decay, entropy crossover, and maximum safe distance $d_{\max}$. \textbf{(A)} Mean gap-frame PSNR across the three real natural videos (\emph{Aurora}, \emph{Waterfall}, \emph{Sunset}): causal \texttt{linear\_extrap} diverges fastest ($29.35 \to 18.13$~dB), while cubic splines lead at $d \le 4$ before \texttt{linear} and smoothing \texttt{bspline\_cubic} overtake beyond the motion aliasing horizon ($d \ge 8$). \textbf{(B)} Combined 0th-order Shannon entropy $H_{\mathrm{comb}}(d)$~\eqref{eq:entropy_cross} on \emph{Sunset} vs.\ the sequential $d=1$ baseline ($3.669$~b/B): only $d=2$ dips into the green lossless entropy-win region. \textbf{(C)} Exact $d_{\max}$ heatmap under gap-PSNR $\ge 30$~dB across all 6 clips $\times$ 9 predictors (\emph{Aurora} $d_{\max}=6$, \emph{Waterfall} $d_{\max}=4$, \emph{Sunset} $d_{\max}=2$ exclusively for \texttt{pchip} and \texttt{akima}, synthetic clips $d_{\max}=1$).}
+\label{fig:dmax}
+\end{figure*}
+
+\clearpage
+
+% --- FIGURES PAGE 2 (Figs. 3 & 4) ---
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig03_factorial_2x2_predictors.png}
+\caption{Part~B (270 live TCP runs, $d=2$, 16-bit, 100\% lossless, 0 CRC32 errors): complete $2\times 2$ $\mathrm{Huffman} \times \mathrm{Quadtree}$ factorial evaluation across all nine predictors. \textbf{(A)} Full 6-video corpus ($528$ frames $= 18.5625$~MiB raw): Quadtree alone (\texttt{raw\_qt}) saves $-23.5\%$ (led by \texttt{prev\_hold}/\texttt{nearest} at $1.378\times$), Huffman alone (\texttt{huff\_flat}) saves $-66.7\%$, and combined \texttt{huff\_qt\_dual} saves $-69.4\%$ (led by monotone \texttt{pchip} at \textbf{$3.494\times$}, $5.312$~MiB, closely followed by \texttt{akima} at $3.481\times$). \textbf{(B)} Three natural videos only ($264$ frames $= 9.28125$~MiB, \texttt{huff\_qt\_dual}): green bars show three out-of-order cubic splines (\textbf{\texttt{catmull\_rom} $2.718\times$}, \textbf{\texttt{cubic\_natural} $2.713\times$}, \textbf{\texttt{akima} $2.707\times$}) strictly \emph{beating} sequential $d=1$ ($2.691\times$) losslessly over live TCP.}
+\label{fig:factorial}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig04_ooo_batch_vs_distance.png}
+\caption{Parts~C and C2 (1,008 table rows, 100\% lossless): interaction between batch bit-width $W \in \{8,16,32,64\}$ ($k \in \{1,2,4,8\}$) and anchor stride $d$. \textbf{(A)} Full-corpus ratio (\texttt{linear}, \texttt{huff\_qt\_dual}): 16-bit leads for $d \in \{1,2,4\}$, then \textbf{32-bit overtakes 16-bit at $d \ge 6$} (Proposition~\ref{prop:bw_cross}, reaching $2.519\times$ vs.\ $2.336\times$ at $d=16$); the white \textsf{X} marks the clip-span overflow of 64-bit at $d=16$ ($\mathrm{span} = 7\times 16 = 112 \ge 88$). \textbf{(B)} Natural-video lossless spline ratios across all four widths (Part~C2): out-of-order cubic splines beat $d=1$ at 8-bit ($+6.2\%$), 16-bit ($+1.0\%$), and 64-bit ($+5.4\%$ at $d=2$, $+6.6\%$ at $d=4$). \textbf{(C)} Measured peak client reorder buffer (\texttt{linear}): interleaved lossless scheduling stays nearly flat ($2, 5, 8\text{--}11, 14\text{--}23$ frames), whereas streaming \texttt{drop-gap} grows linearly as $k \cdot d$ (Theorem~\ref{thm:buffer}).}
+\label{fig:ooo_batch}
+\end{figure*}
+
+\clearpage
+
+% --- FIGURES PAGE 3 (Figs. 5 & 6) ---
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig05_ooo_schedule_and_pareto.png}
+\caption{Out-of-order packet scheduling and reorder-buffer Pareto frontier. \textbf{(A)} Exact packet schedule produced by \texttt{plan\_out\_of\_order\_schedule} for $N=24$, 16-bit ($k=2$), $d=4$: squares denote strided anchor batches (\texttt{PASS\_ANCHOR}) and circles denote interleaved gap batches (\texttt{PASS\_GAP\_RESIDUAL}). Local \texttt{linear} and \texttt{catmull\_rom}/\texttt{pchip} begin flushing gap frames at packet~1 and~2, whereas global \texttt{cubic\_natural} stalls \emph{every} gap frame until the final anchor $F_{23}$ arrives at packet~3. \textbf{(B)} Lossy drop-gap Pareto frontier (3 natural clips, 16-bit \texttt{huff\_qt\_dual}, identical anchor wire rates across all 9 predictors): at $d=4$ ($6.191\times$), local \textbf{\texttt{catmull\_rom} attains $32.21$~dB using a 9-frame ($0.60$~s) buffer}, matching global \texttt{cubic\_natural} ($32.46$~dB, $87$~frames / $5.80$~s) within $0.25$~dB while cutting client buffering by \textbf{$9.7\times$}.}
+\label{fig:schedule_pareto}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig06_drop_gap_rd_and_tol2.png}
+\caption{Parts~D and E (1,086 live TCP runs): lossy \texttt{drop-gap} (0 gap wire bytes) and closed-loop near-lossless $\mathrm{tol}=\pm 2$. \textbf{(A)} \emph{Sunset} drop-gap rate--distortion across the $2\times 2$ matrix ($16$-bit, \texttt{linear}, $d=2\dots 24$): \texttt{raw\_flat} and \texttt{raw\_qt} overlap because continuous ocean waves yield negligible all-zero blocks, while anchor Huffman coding shifts the curve sharply right. \textbf{(B)} \emph{Calm} drop-gap compression across $8/16/32/64$~bit (\texttt{huff\_qt\_dual}, \texttt{linear}): scaling from $53.8\times$ (8b) and $59.0\times$ (16b) to $73.2\times$ (32b) and \textbf{$87.0\times$ (64b, $37{,}284$~B for 88 frames)} at $d=24$. \textbf{(C)} Closed-loop near-lossless $\mathrm{tol}=\pm 2$ (3 natural clips, 100\% lossless anchors, $\max|e|=2$, zero drift): \texttt{pchip} at $d=2$ skips \textbf{65.5\%} of gap blocks, reaching \textbf{$2.956\times$ mean ($2.946\times$ byte-weighted, $+8.8\%$ vs.\ $d=1$)} with \texttt{huff\_qt\_skip}, and \textbf{$1.599\times$ ($+25.2\%$)} at $d=4$ with \texttt{raw\_qt} alone.}
+\label{fig:drop_tol2}
+\end{figure*}
+
+\clearpage
+
+% --- FIGURES PAGE 4 (Figs. 7 & 8) ---
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig07_heatmap_wire_and_fps.png}
+\caption{Per-video lossless comparison, anchor/gap wire decomposition, and end-to-end live TCP throughput (Part~B, $d=2$, 16-bit, 100\% lossless). \textbf{(A)} $6\times 9$ heatmap of total TCP ratios colored by percentage delta vs.\ sequential $d=1$ (\texttt{huff\_qt\_dual}): smooth \emph{Aurora} ($+3.7\%$ to $+6.1\%$) and \emph{Waterfall} ($+0.5\%$ to $+0.9\%$) turn positive under cubic splines, while sharp synthetic \emph{Dynamic} and \emph{Calm} drop sharply under spline ringing ($-50\%$ to $-64\%$). \textbf{(B)} Stacked anchor vs.\ gap wire bytes across the $2\times 2$ matrix for \texttt{pchip}: with \texttt{huff\_qt\_dual}, predicted gap frames require only \textbf{$1.92$~MiB vs.\ $3.39$~MiB for anchors ($-43.4\%$)}, with $3.5\%$ combined header/tree/table overhead. \textbf{(C)} Mean live loopback TCP frame rates: all nine predictors exceed both 15~FPS and 30~FPS real-time targets ($36.8$--$47.2$~FPS).}
+\label{fig:heatmap_fps}
+\end{figure*}
+
+\begin{figure*}[t!]
+\centering
+\framedfig[0.94\textwidth]{results/charts_en/fig08_visual_aurora_vs_dynamic.png}
+\caption{Direct visual validation of Theorem~\ref{thm:entropy_cross} rendered via \texttt{codec/predictors.py} ($t=22$, bracketing anchors $20$ and $24$, $d=4$, amplified error heatmaps $|F-P|\times 5$). \textbf{(A) Natural \emph{Aurora}:} Smooth $C^2$ curtain motion lets \texttt{cubic\_natural} gain \textbf{$+7.2$~dB} over \texttt{nearest} ($36.6$ vs.\ $29.4$~dB), lifting exact-zero residual bytes from $31\%$ to $57\%$ and slashing $H_0$ from $4.27$ to $2.43$~b/B. \textbf{(B) Synthetic \emph{Dynamic}:} Across the sharp moving sphere edge, \texttt{catmull\_rom} and \texttt{cubic\_natural} produce pronounced blue/green Gibbs ringing halos, collapsing exact-zero pixels from \textbf{$90\%$ (\texttt{nearest}) to $28\%$ (\texttt{cubic\_natural})} and inflating $H_0$ from $0.85$ to $4.19$~b/B; monotone \texttt{pchip} removes overshoot entirely ($82\%$ zeros, $1.54$~b/B, Corollary~\ref{cor:pchip_mono}).}
+\label{fig:aurora_dyn}
+\end{figure*}
+
+\clearpage
+
+% --- FIGURES PAGE 5 (Fig. 9) ---
+\begin{figure*}[t!]
+\centering
+\framedfig[0.98\textwidth]{results/charts_en/fig09_distance_breakdown_1d.png}
+\caption{Visual maximum-distance breakdown ($d = 1\dots 24$) and real 1D pixel temporal interpolation trajectories. \textbf{Top (\emph{Sunset} $t=37$, odd frame guaranteed to be a genuine gap for every $d > 1$, \texttt{pchip} drop-gap, 16-bit \texttt{huff\_qt\_dual}):} crisp recovery at $d=2$ ($32.2$~dB, $3.76\times$) degrades past $d_{\max}=2$ through $d=4$ ($28.1$~dB, $6.06\times$), $d=8$ ($19.9$~dB, $10.47\times$), $d=16$ ($18.2$~dB, $17.30\times$), and $d=24$ ($22.51\times$, visibly double-exposed sun and bird flock; single-frame PSNR rebounds slightly to $23.5$~dB from wave-phase alignment while whole-clip PSNR remains $19.99$~dB). \textbf{Bottom (real 1D pixel trajectories, $t=0\dots 32$, anchors at $d=4$):} \textbf{(A)}~\emph{Sunset} wave-glint pixel $(y=79, x=65, \text{R})$ showing accurate spline lobe tracking vs.\ severe $0/255$ clipping by causal \texttt{linear\_extrap}; \textbf{(B)}~\emph{Dynamic} step-edge pixel $(y=23, x=26, \text{G})$ directly displaying pre-step Gibbs undershoot below intensity $48$ for \texttt{cubic\_natural} and \texttt{catmull\_rom} at $t=20\dots 24$, while monotone \texttt{pchip} stays strictly flat.}
+\label{fig:breakdown_1d}
+\end{figure*}
+
+\end{document}

@@ -1,5 +1,7 @@
 # Temporal Prediksjon + Out-of-Order Batch-DCH + Quadtree Video Studio
 
+**2-kolonners IEEE-artikkel (22 sider, forfatter: Gemini, AI made by Google):** [`dch_prediction_ieee_paper.pdf`](dch_prediction_ieee_paper.pdf) · LaTeX: [`dch_prediction_ieee_paper.tex`](dch_prediction_ieee_paper.tex)
+
 Komplett, frittstående forskningskodebase og to-fase **Tkinter GUI + CLI** (`python main.py`) som måler **out-of-order anker-batching** ($`[F_0, F_d, F_{2d}, \dots]`$, mellomrom $`g = d - 1`$) over ekte lokal **TCP (`127.0.0.1`)** med klient-side **reorder-buffer**.
 
 Prosjektet tester systematisk:
@@ -341,6 +343,10 @@ Ekstra sjekk på ikke-delelig klipplengde **`90` bilder** (`natur_solnedgang`, `
 - [`test_prediction_codec.py`](test_prediction_codec.py) — Enhets-, SciPy-ekvivalens-, prefix-invarians- og TCP-tester
 - [`run_experiments.py`](run_experiments.py) — Komplett benchmark-motor (del A–F) med checkpointing
 - [`plot_results.py`](plot_results.py) — Genererer alle 10 norske grafer i `results/charts/` (`--extra-only` for kun `06`–`10`)
+- [`plot_results_en.py`](plot_results_en.py) — Genererer alle 9 engelske 210-DPI IEEE-figurer i `results/charts_en/`
+- **2-kolonners IEEE-artikkel** *(forfatter: Gemini, AI made by Google — 22 sider, 7 formelle teoremer/bevis, 27 referanser, 10 tabeller og 9 210-DPI figurer plassert etter referansene, 0 `Overfull \hbox`):*
+  - [`dch_prediction_ieee_paper.pdf`](dch_prediction_ieee_paper.pdf) (`3,70 MiB`, ferdig kompilert med `tectonic`)
+  - [`dch_prediction_ieee_paper.tex`](dch_prediction_ieee_paper.tex) (`IEEEtran` LaTeX-kilde)
 - **Rådata og CSV-tabeller:**
   - [`results/experiment_results.json`](results/experiment_results.json) (4,42 MB — alle deltabeller + metadata)
   - [`results/summary_factorial.csv`](results/summary_factorial.csv) (del B: 2×2 × 9 prediktorer)
